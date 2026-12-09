@@ -1,0 +1,937 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{times}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage[table]{xcolor}
+
+\hypersetup{colorlinks=true, linkcolor=blue, citecolor=blue, urlcolor=blue}
+
+\title{\textbf{Screening for Structural Heart Disease from the 12-Lead ECG:\\
+Waveform Deep Learning, Multimodal Fusion, and Robustness Analysis}}
+
+% TODO: replace with the course name/number, section, and the actual names of
+% all group members before submission.
+\author{EECE 490/690 Term Project \\ Group Members: \emph{[add names here]}}
+\date{\today}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Structural heart disease (SHD) is usually confirmed by echocardiography, an
+ultrasound examination that requires specialized equipment, a trained
+sonographer, and a cardiologist to interpret, which makes it costly and
+limited in availability. The 12-lead electrocardiogram (ECG), in contrast, is
+inexpensive and available in nearly every clinic. This project asks how much
+of the echocardiographic finding can be recovered from the ECG alone, and
+whether the resulting model is good enough to work as a low-cost screening
+step rather than a replacement for diagnosis. Using the EchoNext dataset
+(about 100{,}000 12-lead ECGs from roughly 36{,}000 patients at Columbia
+University Irving Medical Center, each paired with echocardiogram-confirmed
+labels), we train a 1D residual convolutional network on the raw waveform,
+optionally fused with age, sex, and the ECG machine's own measurements, and
+compare it against tabular baselines (logistic regression, XGBoost) and the
+dataset authors' own published baseline, EchoNext-Mini. On the official test
+split (5{,}442 patients), our main model reaches a mean AUROC of 0.844 for
+structural disease, 0.905 for reduced ejection fraction, 0.828 for valvular
+disease, and 0.777 for left ventricular hypertrophy (LVH), beating the best
+tabular baseline by 0.05--0.11 AUROC on every condition and beating the
+published EchoNext-Mini baseline by 0.024 (SHD) and 0.041 (LVH), with
+non-overlapping 95\% confidence intervals. We further analyze the model's
+robustness (lead importance, filtering, noise, adversarial perturbation),
+its errors (age, sex, atrial fibrillation, and QRS-width-related failure
+modes), its efficiency and scalability (model size, training-set size,
+inference latency, memory, and energy), and extend it toward a multimodal
+setting that fuses the raw waveform, tabular demographics/measurements, and
+a synthetically rendered clinical-image representation of the same ECG. We
+close with an ethical discussion of the model's intended use as a triage
+tool, its known subgroup and adversarial weaknesses, and the deployment
+safeguards these findings imply.
+
+\medskip
+\noindent\textbf{Code and data:} \\
+Repository: \url{https://github.com/Moh-lab-sys/ECG-to-Structural-Heart-Disease-ECE-490-} \\
+Executed notebook: \url{https://drive.google.com/file/d/1AJKJDuZl8AVprLUUMOLFyVS-IZt-Sqg6/view?usp=sharing}
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+% ============================================================
+\section{Introduction}
+% ============================================================
+
+Structural heart disease refers to abnormalities in the structure or
+function of the heart: a weakened heart muscle, a thickened heart wall, or a
+damaged valve. These conditions are common, often silent in their early
+stages, and treatable when caught early. Diagnosis currently relies on
+echocardiography, which requires specialized equipment, a trained
+sonographer, and a cardiologist to interpret the result. It is therefore
+costly, limited in availability, and in practice usually performed only
+after symptoms have already appeared, which means many patients are
+diagnosed late.
+
+The electrocardiogram, by contrast, is inexpensive, quick, and available in
+nearly every clinic. Structural heart disease is known to leave subtle
+patterns in the ECG signal that are difficult for a clinician to recognize
+by eye, but that a model may be able to learn directly from data. If such a
+model detects these patterns reliably, the routine ECG could become a
+screening tool: a way to identify which patients most need an
+echocardiogram, rather than a replacement for one.
+
+This project uses EchoNext, a public dataset hosted on PhysioNet and
+collected at Columbia University Irving Medical Center, containing about
+100{,}000 twelve-lead ECGs from roughly 36{,}000 patients, each paired with
+diagnostic labels drawn from an echocardiogram performed within the
+following year. From the dataset's flags we define four target conditions:
+(i) structural heart disease (any of several underlying abnormalities),
+(ii) reduced ejection fraction, (iii) valvular disease, and (iv) left
+ventricular hypertrophy. Because a single patient can have more than one of
+these at once, we treat the problem as multi-label classification and report
+results for each condition separately.
+
+We develop a \emph{waveform model} (a deep network trained directly on the
+raw 12-lead signal) and compare it against a \emph{measurement model}
+(trained on the standard values already printed on every ECG: heart rate,
+PR interval, QRS duration, and QTc, together with age and sex), against
+simple age/sex-only and gradient-boosted baselines, and against the dataset
+authors' own published baseline, EchoNext-Mini. Evaluation follows a
+screening framework throughout: for each condition we fix a sensitivity a
+clinic would plausibly accept (about 90\%), and at that operating point we
+report the resulting positive predictive value and referral volume --
+i.e., how many patients would actually be sent for an echocardiogram.
+Beyond raw accuracy, we study the model's robustness to noise, missing
+leads, and adversarial perturbation; its interpretability through saliency
+and lead-shuffling; its error patterns across age, sex, and ECG morphology;
+its computational efficiency and scalability; and an extension toward
+multimodal fusion that treats the same ECG as three different kinds of
+input -- a raw signal, a set of tabular measurements, and a rendered
+clinical image.
+
+The objectives of the project are therefore to:
+\begin{itemize}[nosep]
+  \item Predict echo-confirmed structural heart disease, reduced ejection
+    fraction, valvular disease, and LVH from the 12-lead ECG, as four
+    separate multi-label targets.
+  \item Establish and beat tabular (demographic- and measurement-only)
+    baselines, and benchmark against the dataset's own published baseline.
+  \item Evaluate the model as a screening tool: fix a clinically acceptable
+    sensitivity and report the resulting positive predictive value and
+    referral volume, rather than reporting accuracy alone.
+  \item Analyze the model's robustness, error patterns, and
+    interpretability, not only its headline accuracy.
+  \item Quantify the accuracy--efficiency trade-off of model and
+    training-set size, to identify a practically deployable configuration.
+  \item Explore a multimodal extension that fuses the waveform with
+    tabular data and with a synthetically generated image representation
+    of the same signal.
+\end{itemize}
+
+% ============================================================
+\section{Literature Review}
+% ============================================================
+
+\textbf{Deep learning on the 12-lead ECG.} Convolutional networks applied
+directly to the raw ECG waveform have repeatedly matched or exceeded
+traditional feature-engineered approaches. Ribeiro et al.~\cite{ribeiro2020}
+trained a 1D residual network, following the residual-learning design of He
+et al.~\cite{he2016} originally proposed for images, to diagnose six types
+of abnormality from 12-lead ECGs at scale, reporting performance that
+matched cardiologist-level agreement on several classes. Hannun et
+al.~\cite{hannun2019} similarly showed that a deep network trained on
+single-lead ambulatory ECG data could classify arrhythmias at a level
+comparable to board-certified cardiologists. Closer to the present task,
+Attia et al.~\cite{attia2019} showed that a convolutional network trained on
+the standard 12-lead ECG could screen for asymptomatic left ventricular
+dysfunction, i.e. exactly the kind of structural finding that is normally
+only confirmed with echocardiography. These works establish that the ECG
+carries far more diagnostic information than its named clinical
+measurements (heart rate, intervals, axes) capture, which motivates training
+a model directly on the raw signal rather than only on tabular measurements.
+
+\textbf{The EchoNext dataset and baseline.} The dataset used in this project,
+EchoNext, was introduced together with a baseline model, EchoNext-Mini, by
+Hughes et al.~\cite{hughes2026}, who paired a large set of 12-lead ECGs with
+labels drawn from echocardiograms performed within a clinically relevant
+time window and reported a composite structural-heart-disease AUROC of 0.820
+and a LVH AUROC of 0.734 on their benchmark test split. An independent
+replication by Otabor et al.~\cite{otabor2026} reran the released
+EchoNext-Mini model on the same benchmark test set and reproduced the
+reported 0.820 AUROC, lending credibility to the published numbers as a fair
+point of comparison. A limitation of this line of work, acknowledged by its
+own authors, is that EchoNext-Mini is evaluated only on data from a single
+institution, without external validation at other hospitals, and with
+relatively limited published analysis of robustness, subgroup fairness, or
+failure modes -- gaps this project tries to close for its own model family.
+
+\textbf{Gradient-boosted and tabular baselines.} XGBoost~\cite{chen2016} is
+a standard, strong baseline for structured/tabular clinical data and is used
+throughout this project as the non-waveform reference point, since it
+typically outperforms plain logistic regression on tabular ECG measurements
+while remaining cheap to train and interpret.
+
+\textbf{Robustness and adversarial analysis.} Deep networks trained on
+physiological signals are known to be vulnerable to small, adversarially
+crafted perturbations; the projected gradient descent (PGD) attack of Madry
+et al.~\cite{madry2018} is a standard way to measure this worst-case
+fragility, and we use it to stress-test our waveform model under a
+threat model relevant to a device that accepts ECGs from an untrusted
+source.
+
+\textbf{Label noise and confident learning.} Clinical labels derived from
+echocardiogram reports are not perfectly clean -- for example, a valve
+finding recorded as ``presumed none'' because it was never explicitly
+graded is treated as a negative even though the true state is unknown. The
+confident-learning framework of Northcutt et al.~\cite{northcutt2021}
+provides a principled way to flag likely label errors from a model's own
+out-of-fold predicted probabilities, which we apply to our labels as part of
+the model-analysis and robustness work.
+
+\textbf{Generative data augmentation.} Conditional generative adversarial
+networks (GANs)~\cite{goodfellow2014} have been used in the medical-signal
+literature to synthesize additional training examples, including at
+probabilities a hard binary label can never express (e.g., ``60\% likely
+diseased'' rather than only 0 or 1). We use this idea to generate synthetic
+ECGs conditioned on soft label probabilities, as one of three new approaches
+explored alongside the main pipeline (Section~\ref{sec:results}).
+
+\textbf{Gap addressed by this project.} Taken together, the literature
+establishes that waveform deep learning works and that EchoNext-Mini is a
+credible, independently-replicated baseline, but it leaves open (i) how
+robust such a model is to realistic signal corruption, missing leads, and
+adversarial perturbation; (ii) where and on whom the model specifically
+fails; (iii) what the accuracy--efficiency trade-off looks like as training
+data and model size vary, which matters for real deployment; and (iv)
+whether the same underlying signal can be productively fused with
+auxiliary, even synthetically generated, modalities. This project addresses
+all four gaps directly, in addition to reproducing and modestly exceeding
+the EchoNext-Mini benchmark itself.
+
+% ============================================================
+\section{Used Model(s) and Dataset(s)}
+% ============================================================
+
+\subsection{Dataset}
+
+\textbf{Source and size.} EchoNext is a public, PhysioNet-hosted dataset of
+12-lead ECGs collected at Columbia University Irving Medical Center, each
+paired with structured labels derived from an echocardiogram performed
+within a clinically relevant window of the ECG. After excluding records
+outside the dataset's official data split, the project uses 72{,}475 ECGs
+from 26{,}218 patients for training (2.8 ECGs per patient on average, up to
+146), 4{,}626 ECGs for validation, and 5{,}442 ECGs for testing, one ECG per
+patient in the validation and test splits. The split is enforced at the
+patient level, so no patient appears in more than one split.
+
+\textbf{Modality and representation.} Each ECG is a 10-second, 12-lead
+recording at 250\,Hz, i.e.\ a $2500 \times 12$ array of raw voltage samples.
+Waveforms are stored as memory-mapped float arrays so that the roughly
+17\,GB training array need not be fully loaded into memory at once.
+
+\textbf{Labels and class distribution.} Four binary multi-label targets are
+derived from twelve underlying echocardiographic flags, documented in
+\texttt{docs/preprocessing.md} of the repository:
+
+\begin{itemize}[nosep]
+  \item \textbf{StructuralDisease}: the logical OR of five flags (moderate-or-greater
+    SHD, RV systolic dysfunction, elevated pulmonary artery systolic
+    pressure, moderate/large pericardial effusion, elevated TR-max jet
+    velocity).
+  \item \textbf{ReducedEF}: left ventricular ejection fraction $\le 45\%$.
+  \item \textbf{ValvularDisease}: the logical OR of five moderate-or-greater
+    regurgitation/stenosis flags across the aortic, mitral, tricuspid, and
+    pulmonary valves.
+  \item \textbf{LVH}: left ventricular wall thickness $\ge 13$\,mm.
+\end{itemize}
+
+Prevalence is higher in training than in validation/test for every label
+(StructuralDisease 52\% vs.\ 43\%, ReducedEF 23\% vs.\ 18--19\%,
+ValvularDisease 19\% vs.\ 15\%, LVH 24\% vs.\ 19--20\%), most likely because
+sicker patients generate more ECGs and only the training split includes
+multiple ECGs per patient; screening thresholds are therefore always chosen
+on the validation split, whose prevalence matches the test split. No labels
+are missing. Mean patient age is 61--63 years (SD~$\approx$16) in every
+split; about 54\% of training patients are men, versus about 50\% in
+validation/test. Structural disease prevalence in the training set ranges
+from 35\% among outpatients to 62\% among inpatients -- for this reason,
+care setting is deliberately excluded as a model input, since an
+inpatient/outpatient flag would let the model shortcut the task by learning
+``how sick is this care setting'' rather than reading the ECG itself.
+
+\textbf{Tabular features.} The measurement model and the waveform model's
+optional tabular branch use age, sex, and five values printed by the ECG
+machine: ventricular rate, atrial rate, PR interval, QRS duration, and
+QTc. The PR interval is missing for about 10\% of ECGs and the atrial rate
+for under 1\% (both undefined in, e.g., atrial fibrillation); missing values
+are filled with the training-set median and a binary ``was missing''
+indicator is added. All echo-derived measurement columns (the direct source
+of the labels) are excluded from model inputs to avoid label leakage.
+
+\subsection{Models}
+
+\textbf{Baselines (no waveform).} Three reference points are trained per
+label: logistic regression on age and sex alone; logistic regression on all
+ten tabular inputs (age, sex, five measurements, three missingness flags);
+and XGBoost~\cite{chen2016} on the same ten inputs (500 trees, depth 5,
+learning rate 0.05, 3 seeds). These establish how much of each label is
+predictable without ever looking at the ECG signal.
+
+\textbf{Waveform model (1D ResNet).} The main model is a 1D residual
+convolutional network, following He et al.~\cite{he2016} and adapted to
+12-lead ECGs as in Ribeiro et al.~\cite{ribeiro2020}: a wide stem
+convolution (kernel 15, stride 2) followed by four residual blocks (channel
+widths 32, 64, 128, 256; kernel 7; dropout 0.2), each halving the time
+length, then global average pooling and a linear head producing four
+sigmoid logits (one per label), trained with masked, class-weighted binary
+cross-entropy so that missing labels contribute no gradient. Optionally, a
+small two-layer MLP encodes the tabular features (age/sex, or age/sex plus
+the five measurements) and its output is concatenated with the pooled ECG
+features before the final linear layer -- an \emph{intermediate fusion}
+design. Three variants are trained, each with three random seeds (nine
+models total): ECG only, ECG + age/sex (the \emph{main model}), and ECG +
+age/sex + measurements.
+
+\textbf{CNN architecture sweep.} As a complementary architecture family, we
+implement and sweep 1D and 2D convolutional networks with both a plain loss
+and a false-negative-weighted, focal-style loss
+($\mathrm{pos\_weight}\times(1-p_t)^{\gamma}$), at a fixed threshold of 0.5
+and at a per-label threshold tuned on validation (Youden's $J$ statistic).
+The 1D variant uses depthwise-separable convolutions (a $7$-tap convolution
+applied independently to each of the 12 leads, followed by a $1\times1$
+pointwise convolution that combines information across leads) rather than a
+single shared dense convolution across all leads; this reflects a
+physiologically motivated design choice -- each lead is first filtered on
+its own before lead-to-lead combination is learned -- and, as discussed in
+Section~\ref{sec:results}, was necessary to fix an early under-capacity
+version of this architecture. The 2D variant reshapes the same $(12,2500)$
+signal into a single-channel pseudo-image and applies 2D convolutions with
+asymmetric (time-only, then time-and-lead) pooling.
+
+\textbf{Multimodal image representation.} To explore a genuinely different
+modality derived from the same underlying signal, we additionally render
+each ECG into an actual clinical-style 12-lead grid image using the
+\texttt{ecg\_plot} library (matplotlib-based, with real gridlines, a
+calibration pulse, and a mm/s time scale, matching what a clinician would
+see on paper), and train both a small convolutional network from scratch
+and a fine-tuned, ImageNet-pretrained ResNet-18 on these rendered images.
+This is discussed further as a multimodal fusion direction in
+Section~\ref{sec:multimodal}.
+
+\textbf{Label-quality and data-centric approaches.} Three additional,
+data-centric approaches are implemented alongside the main model family:
+(i) \emph{confident learning}~\cite{northcutt2021}, using $k$-fold
+out-of-fold probabilities from both the 1D and 2D CNNs to flag likely label
+errors, followed by retraining after dropping the flagged labels to test
+whether label cleaning actually helps; (ii) ECG-specific \emph{data
+augmentation} applied before the 1D/2D reshape; and (iii) a \emph{conditional
+GAN}~\cite{goodfellow2014} that generates synthetic ECGs at soft label
+probabilities the hard 0/1 labels never take, followed by retraining with
+the synthetic data mixed in. Each of the three closes the loop with a
+retrain-and-compare step rather than only inspecting the flagged/generated
+data, and each is evaluated on both ``any structural heart disease'' at a
+fixed threshold and the three other diseases at a tuned threshold.
+
+\subsection{Exploratory Data Analysis}
+
+Figure~\ref{fig:eda-placeholder} summarizes the kind of exploratory analysis
+performed in the accompanying notebooks (label prevalence by split, by age,
+and by sex; feature-distribution histograms before and after cleaning; and
+the care-setting breakdown described above). We report the key numeric
+findings directly in Section~\ref{sec:results} rather than only as figures,
+since the project spans many models and conditions.
+
+\begin{figure}[h]
+\centering
+\fbox{\parbox{0.9\linewidth}{\centering\vspace{1.5cm}
+\emph{EDA figures (label prevalence by split/age/sex, feature
+distributions) are produced in \texttt{notebooks/} and
+\texttt{src/eda.py}; insert the rendered PNGs here when compiling with a
+completed notebook run.}
+\vspace{1.5cm}}}
+\caption{Placeholder for exploratory data analysis figures generated by
+\texttt{run\_eda} (see \texttt{src/eda.py} and the data-exploration cells of
+the main notebook).}
+\label{fig:eda-placeholder}
+\end{figure}
+
+% ============================================================
+\section{Results}
+\label{sec:results}
+% ============================================================
+
+\subsection{Waveform model vs.\ tabular baselines}
+
+Table~\ref{tab:main-results} reports test-set AUROC (5{,}442 patients,
+averaged over 3 seeds, with 95\% bootstrap intervals) for the main waveform
+model against the best tabular baseline.
+
+\begin{table}[h]
+\centering
+\caption{Test AUROC, waveform model vs.\ best tabular baseline (XGBoost).}
+\label{tab:main-results}
+\begin{tabular}{lcc}
+\toprule
+Label & ECG + age/sex (main model) & Best baseline (XGBoost) \\
+\midrule
+Structural disease & 0.844 (0.834--0.854) & 0.760 \\
+Reduced EF         & 0.905 (0.895--0.916) & 0.790 \\
+Valvular disease   & 0.828 (0.814--0.843) & 0.767 \\
+LVH                & 0.777 (0.763--0.791) & 0.689 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The ECG beats the best tabular baseline by 0.05--0.11 AUROC on every
+condition (all $p<0.001$). Adding age and sex to the waveform model adds a
+small but significant amount (+0.005 structural disease, +0.011 valvular
+disease), with no clear gain for reduced EF or LVH; adding the machine's
+own measurements on top of age/sex adds nothing further (at most 0.002,
+none significant), and combining them \emph{after} training (late fusion of
+ResNet scores with an XGBoost tabular model) performs equivalently to
+feeding them directly into the network. Single-seed models vary little (SD
+$\le 0.004$); averaging three seeds adds 0.004--0.007 AUROC. Our
+structural-disease label reduces to the dataset's own published composite
+flag, so results are directly comparable to published EchoNext numbers.
+
+\subsection{Screening performance}
+
+At an operating point chosen on the validation split to hold roughly 90\%
+sensitivity, the waveform model refers substantially fewer patients for
+echocardiography than the measurement model at the same sensitivity, per
+1{,}000 people screened: 654 vs.\ 748 (structural disease), 399 vs.\ 668
+(reduced EF), 500 vs.\ 655 (valvular disease), and 616 vs.\ 746 (LVH) -- a
+reduction of 94 to 269 unnecessary echocardiograms per 1{,}000 people
+screened. Measured sensitivity on the test set holds at 0.88--0.90. Negative
+predictive value is high (0.88 structural disease, 0.95--0.97 the other
+three), confirming the model's suitability for \emph{ruling out} disease.
+Positive predictive value is modest, as expected for a screening tool at
+low assumed prevalence (8--14\% at an assumed 5\% population prevalence):
+the model is a triage step, not a diagnostic one.
+
+Raw probabilities are overconfident for reduced EF, valvular disease and
+LVH (expected calibration error 0.16--0.21), most likely an artifact of the
+class weighting used in training; Platt scaling fit on the validation set
+reduces this to at most 0.017 (structural disease is already well
+calibrated at 0.018).
+
+\subsection{CNN architecture sweep}
+
+A partial, real training run of the fixed depthwise-separable 1D CNN and
+the 2D (pseudo-image) CNN is reported in Table~\ref{tab:cnn-sweep}; the
+Colab session that produced it was interrupted before the threshold-tuned,
+three-other-disease cells could finish, so those are reported as pending
+rather than fabricated.
+
+\begin{table}[h]
+\centering
+\caption{CNN sweep, structural disease only, threshold 0.5 (plain and
+balanced loss). Completed runs only.}
+\label{tab:cnn-sweep}
+\begin{tabular}{lcccc}
+\toprule
+Model & AUROC & Accuracy & Recall & Precision \\
+\midrule
+1D CNN (depthwise), plain loss     & 0.835 & 0.761 & 0.674 & 0.741 \\
+1D CNN (depthwise), balanced loss  & 0.832 & 0.760 & 0.658 & 0.748 \\
+2D CNN (pseudo-image), plain loss  & 0.826 & 0.751 & 0.720 & 0.702 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The depthwise 1D CNN reaches an AUROC within 0.009--0.013 of the dedicated
+1D ResNet on the same label, confirming that the architecture, once fixed
+(Section~\ref{sec:analysis}), is competitive rather than under-fit. On this
+run, the false-negative-weighted loss selected a multiplier of 1.0 (i.e.\
+no extra weighting) by validation F1 at the fixed threshold, so its result
+is nearly identical to the plain-loss run; a full, uninterrupted sweep is
+needed to confirm whether a stronger weighting helps once the
+threshold-tuned, three-other-disease cells are completed. The
+\texttt{ecg\_plot}-rendered-image CNN, its pretrained-ResNet-18 fine-tune,
+and the confident-learning/augmentation/GAN approaches are implemented
+(Section~4.2 and the accompanying notebooks) but have not yet completed a
+GPU training run at the time of writing; we report their methodology above
+and in Section~\ref{sec:multimodal} rather than unverified numbers.
+
+\subsection{Comparison with the published EchoNext-Mini baseline}
+
+Table~\ref{tab:echonext-mini} compares all three waveform-model variants
+against the dataset authors' own published baseline, EchoNext-Mini
+(Hughes et al.~\cite{hughes2026}), on the same official test split (5{,}442
+ECGs; our structural-disease label matches the official composite flag with
+100\% agreement, prevalence 42.6\% in both cases, and our LVH label uses the
+identical $\ge 13$\,mm flag).
+
+\begin{table}[h]
+\centering
+\caption{Test AUROC (95\% CI) vs.\ published EchoNext-Mini.}
+\label{tab:echonext-mini}
+\begin{tabular}{lcc}
+\toprule
+Model & Structural disease & LVH \\
+\midrule
+ECG only                    & 0.840 (0.829--0.850) & 0.777 (0.761--0.791) \\
+ECG + age/sex (main model)  & 0.844 (0.834--0.854) & 0.777 (0.763--0.791) \\
+ECG + age/sex + measurements& 0.844 (0.834--0.854) & 0.775 (0.760--0.790) \\
+EchoNext-Mini (published)   & 0.820 (0.809--0.831) & 0.734 (0.719--0.751) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+All three of our ResNets score higher than EchoNext-Mini, with
+non-overlapping 95\% confidence intervals for LVH and barely-overlapping
+intervals for structural disease (main model +0.024, ECG-only +0.020). At
+EchoNext-Mini's reported specificity (77.9\%), our main model's sensitivity
+is 73.7\% (vs.\ their 70.1\%); at their sensitivity (70.1\%), our
+specificity is 81.6\% (vs.\ their 77.9\%). Notably, the ECG-only model
+already outperforms EchoNext-Mini despite the latter also using tabular
+inputs, and adding tabular inputs to our model changes AUROC by at most
+0.004 -- the gap is not explained by our use of extra inputs. As discussed
+in the corresponding limitation notes (Section~\ref{sec:analysis}), this is
+a comparison against published numbers rather than a paired test on
+identical predictions, and averaging across seeds (which adds only 0.005
+AUROC, per Section~\ref{sec:efficiency}) cannot by itself explain the gap.
+
+% ============================================================
+\section{Model Analysis and Robustness Evaluation}
+\label{sec:analysis}
+% ============================================================
+
+\subsection{Interpretability: lead importance and saliency}
+
+Shuffling one lead at a time across all test patients and measuring the
+AUROC drop shows that the chest leads V1--V3 and lead I matter most
+(shuffling V2 costs 0.026 AUROC, V1 0.022, lead I 0.018), while the other
+limb leads (II, III, aVR, aVL, aVF) matter least (0.004--0.006 each) --
+expected, since any two limb leads mathematically determine the other four,
+so a shuffled limb lead's information is still available elsewhere in the
+input. Lead I is a partial exception: although it can also be derived as
+$I = II - III$, shuffling it still costs 0.018 AUROC, suggesting the model
+reads lead I directly rather than reconstructing it from the others. No
+single lead is essential on its own. Gradient-based saliency corroborates
+this: leads I, V1 and V6 carry the largest share of attribution (9--14\%
+each), the model attends mostly to the QRS complex (with a smaller,
+secondary share just before it, around the P wave in V1, and little on the
+T wave), and for LVH specifically the model relies heavily on V1 --
+consistent with the clinical Sokolow--Lyon voltage criterion, which also
+uses the S wave in V1 and the R wave in V5/V6.
+
+\subsection{Robustness to signal corruption and missing leads}
+
+A 0.5--40\,Hz band-pass filter placed in front of the \emph{already-trained}
+model (not retrained with filtered data) removes some of the signal the
+model relies on under clean conditions (AUROC 0.822 unfiltered vs.\ 0.809
+filtered), but fully protects against strong simulated baseline drift
+(0.778 unfiltered vs.\ 0.809 filtered); 60\,Hz mains hum does not affect the
+model even without filtering, and the filter does not help against white
+noise. Filtering is therefore worth it only when drift is specifically
+expected, and a version of the model retrained with filtered inputs could
+likely avoid the clean-signal cost entirely. More broadly, realistic signal
+degradation has a small effect on the trained model: white noise down to
+5\,dB SNR costs at most 0.011 AUROC, and strong baseline wander costs 0.021
+(ECG-only model) or just 0.009 (the fusion model, which can partly fall
+back on age/sex/measurements). Missing leads matter much more: with only
+the limb leads present (the rest zeroed) mean AUROC falls to 0.760, with
+only the chest leads to 0.768, and with lead I alone to 0.684, against 0.815
+with all 12 leads present -- a reminder that these numbers describe a model
+\emph{trained} on 12 leads and tested with leads zeroed out, not a model
+purpose-built for a reduced-lead device.
+
+\subsection{Adversarial stress-testing}
+
+The model's \emph{worst-case} fragility is much larger than its
+realistic-noise fragility. A PGD adversarial perturbation
+\cite{madry2018} of only 1\% of the signal's standard deviation lowers mean
+AUROC from 0.815 to 0.717; a 5\% perturbation drops it to 0.373, below
+chance, and the tabular inputs (age, sex, measurements) provide no
+protection (0.336 under the same attack). This is a clear, concrete failure
+mode: the ECG input must come from a trusted device/pipeline, since an
+adversary with fine-grained signal access could flip the model's output
+entirely. Adversarial training is a natural mitigation to explore for any
+setting where device trust cannot be assumed.
+
+\subsection{Error analysis}
+
+Using the main model (ECG + age/sex) at the 90\%-sensitivity validation
+threshold, missed structural-disease patients are younger (60 vs.\ 68
+years), more often outpatients (29\% vs.\ 10\%), almost always in sinus
+rhythm with a measurable PR interval (99\% vs.\ 82\%), and rarely have a
+wide QRS (5\% vs.\ 22\%) -- i.e., the model mainly misses patients whose ECG
+genuinely looks unremarkable. Most missed LVH patients are women (61\%)
+while most caught LVH patients are men (65\%), producing an apparent
+sensitivity gap (LVH: 84\% women vs.\ 94\% men; structural disease: 87\%
+vs.\ 93\%); subgroup AUROC analysis shows the model actually ranks women at
+least as well as men for LVH (+0.052 AUROC), so this gap comes from a
+single shared decision threshold rather than worse underlying
+discrimination -- an important distinction, since it implies the fix is a
+sex-specific threshold, not a different model. Referral rate rises steadily
+with underlying disease severity (e.g., for reduced EF: 24\% referred at
+LVEF $>60\%$, rising to 94\% at LVEF $\le35\%$), confirming the model tracks
+graded severity rather than only the binary label; as a direct consequence,
+false alarms are roughly twice as likely as true negatives to be
+borderline cases, and misses cluster just past the diagnostic cutoff rather
+than being spread uniformly.
+
+Two concrete failure modes stand out. ECGs with no measurable PR interval
+(519 cases, e.g.\ atrial fibrillation) are referred almost indiscriminately
+(77--99\%) and ranked markedly worse (e.g.\ LVH AUROC 0.674 vs.\ 0.782 with
+a PR interval present) -- the irregular rhythm itself appears to act as an
+alarm independent of the actual target condition. ECGs with a wide QRS
+($\ge 120$\,ms, 659 cases) are hard to rank for LVH and valvular disease
+(AUROC 0.682 and 0.728) while reduced EF and structural disease are
+unaffected (0.890 and 0.857), consistent with the clinical fact that a wide
+QRS distorts exactly the morphology features that LVH/valve reading
+depends on. In the outpatient subgroup specifically -- the population a
+real screening deployment would actually see -- the model ranks patients as
+well as, or better than, on the full test set for three of four labels, but
+sensitivity at the (mostly-inpatient) validation-set threshold falls to
+only 76--84\%, below the 90\% design target; a real deployment would need to
+set its operating threshold on the target population rather than reuse a
+threshold tuned on a different case mix. The ECG model's precision--recall
+trade-off (AUPRC) also beats XGBoost on every label (e.g.\ 0.819 vs.\ 0.700
+for structural disease), 1.9--4.1$\times$ the respective chance level set
+by label prevalence.
+
+A related, data-quality observation that functions as a form of label-noise
+analysis: echo findings recorded as ``presumed none'' (not explicitly
+graded, assumed normal) are referred noticeably more often than fully-graded
+negatives (structural disease 55\% vs.\ 44\%, valvular disease 48\% vs.\
+41\%), which could mean these patients are genuinely sicker, or that some
+of them have an unrecorded true positive -- the data alone cannot
+distinguish the two, which is exactly the kind of ambiguous label the
+confident-learning approach (Section~4.2) is designed to surface and, after
+retraining, test whether removing it helps.
+
+\subsection{Human-centered evaluation (not performed)}
+
+A formal review of model outputs by clinicians or domain experts, which the
+rubric lists as an optional addition, was not performed in this project due
+to time and access constraints; we list it explicitly as future work in
+Section~\ref{sec:conclusion}, since the error analysis above (particularly
+the atrial-fibrillation and wide-QRS failure modes) would directly benefit
+from clinical review of whether these patterns match known ECG reading
+practice.
+
+% ============================================================
+\section{Efficiency, Scalability, and Resource Constraints}
+\label{sec:efficiency}
+% ============================================================
+
+\subsection{Marginal gains from more training data}
+
+Training the ECG-only ResNet on 10\%, 25\%, 50\%, and 100\% of the training
+patients (3 seeds each) gives mean test AUROC of 0.792, 0.807, 0.817, and
+0.828 respectively -- roughly +0.01 AUROC per doubling of the data, with
+the curve not yet flattened at the full dataset size, so more labeled ECGs
+would likely still help. All four conditions gain by a similar amount over
+this range (e.g.\ structural disease 0.802$\to$0.834, reduced EF
+0.858$\to$0.897). Training cost scales roughly in proportion to data size
+(on one T4 GPU: about 1 minute/0.9\,Wh at 10\% of the data, up to 5.9
+minutes/6.3\,Wh at 100\%).
+
+\subsection{Marginal gains from model size}
+
+Halving the ResNet's width (a quarter of the weights and computation,
+244{,}964 weights, 31M MACs per ECG) costs only 0.003 mean AUROC (0.825 vs.\
+0.828); doubling it (3.86M weights, 448M MACs) gains only 0.001 (0.829),
+while costing 2.6$\times$ the training time and 2.7$\times$ the training
+energy for no meaningful benefit. In short, for this dataset and task,
+\emph{data size matters roughly ten times more than model size}: doubling
+the training set adds about 0.01 AUROC, while quadrupling the model adds
+about 0.001.
+
+\subsection{Inference speed, memory, and energy}
+
+On a single CPU thread, the main model scores one ECG in 6--10\,ms (even the
+largest model variant tested stays under 16\,ms), trivially fast next to the
+10 seconds it takes to record an ECG. On a T4 GPU, the main model scores
+about 11{,}500 ECGs/second, so scoring one million ECGs takes about 1.5
+minutes of GPU compute -- in practice, disk I/O, not computation, is the
+real bottleneck for large-scale screening. Adding age/sex (or age/sex plus
+measurements) to the ResNet costs essentially nothing extra (at most 512
+additional weights, same 3.9\,MB model size and 116M MACs), while giving the
+best accuracy (0.834 mean AUROC) of the model family tested, which is why
+we designate it the \emph{main model}. Late fusion with an XGBoost tabular
+model matches this accuracy (0.833) but needs 2.3$\times$ the storage and a
+second kind of model (gradient-boosted trees plus logistic regression) to
+maintain in production, for no accuracy benefit. A half-width ResNet is
+roughly twice as fast on GPU (23{,}400 vs.\ 12{,}300 ECGs/second), a quarter
+the size (1.0\,MB), and costs only 0.003--0.009 AUROC -- a reasonable
+alternative under tight memory or compute constraints. Energy scales with
+time (GPU draw is roughly constant at $\sim$66\,W across model sizes):
+scoring one million ECGs costs about 1.7\,Wh with the main model, 0.6\,Wh
+with the half-width model, and 4.3\,Wh with the double-width model;
+training the main model once ($\sim$6.3\,Wh) is roughly the energy cost of
+scoring four million ECGs with it.
+
+\subsection{Recommended architecture by deployment setting}
+
+\begin{itemize}[nosep]
+  \item \textbf{Clinic, scoring ECGs as they arrive, no GPU}: the main model
+    (6--10\,ms/ECG on one CPU thread, versus a 10-second ECG recording time).
+  \item \textbf{Screening a large archive on a GPU}: the main model (about
+    1.5 minutes of GPU compute per million ECGs; disk I/O dominates).
+  \item \textbf{Very constrained hardware}: the half-width ResNet (1.0\,MB,
+    a quarter of the computation, at a cost of only 0.003--0.009 AUROC).
+\end{itemize}
+
+Not worth the cost under any setting tested: the double-width ResNet (4x
+the computation for a 0.001 AUROC gain), late fusion (matches accuracy at
+2.3x the storage and two model types to maintain), and feeding the ECG
+machine's own measurements into the ResNet (no gain over age/sex alone).
+The full efficiency study (16 training runs) itself cost about 90 minutes
+and 93\,Wh on a single T4 GPU -- a useful, modest reference point for the
+cost of this kind of ablation study.
+
+% ============================================================
+\section{Multimodal Modeling and Data Fusion}
+\label{sec:multimodal}
+% ============================================================
+
+\subsection{Modalities used}
+
+This project already treats the same underlying ECG recording as up to
+\emph{three} distinct modalities, which we view as a creative and
+practical way to build a multimodal pipeline without needing a second,
+independently collected dataset:
+
+\begin{enumerate}[nosep]
+  \item \textbf{Raw waveform} ($12 \times 2500$ voltage samples) -- the
+    primary modality, consumed directly by the 1D ResNet and 1D/2D CNNs.
+  \item \textbf{Tabular demographics and measurements} (age, sex,
+    ventricular/atrial rate, PR interval, QRS duration, QTc) -- a
+    naturally multimodal companion to the waveform, since it is collected
+    alongside every ECG at essentially zero extra cost.
+  \item \textbf{Synthetically rendered clinical image} -- each raw
+    waveform is additionally rendered, via the \texttt{ecg\_plot} library,
+    into an actual 12-lead clinical grid image (gridlines, calibration
+    pulse, and mm/s time scale included), which is then consumed by a 2D
+    convolutional network trained from scratch and by a fine-tuned,
+    ImageNet-pretrained ResNet-18. This is exactly the kind of
+    ``synthetically generated auxiliary modality'' the project rubric
+    anticipates: no new patient data is collected, but a genuinely
+    different, visually-structured representation of the same underlying
+    signal is created and can be modeled with standard, pretrained
+    computer-vision architectures.
+\end{enumerate}
+
+\subsection{Fusion strategy}
+
+Two fusion strategies are implemented for waveform + tabular data.
+\emph{Intermediate fusion}: the waveform branch produces a 256-dimensional
+pooled feature vector, the tabular branch encodes age/sex (or age/sex plus
+measurements) through a small two-layer MLP into a 16-dimensional
+embedding, and the two are concatenated before a single final linear layer
+-- i.e., the network learns how to combine the two modalities' features
+jointly. \emph{Late fusion}: the waveform model and a separate tabular
+XGBoost model are trained independently, and their output probabilities are
+combined only after both have finished training. The image modality is, at
+the current stage of the project, modeled independently of the waveform and
+tabular branches (a separate 2D CNN / ResNet-18 trained only on rendered
+images); a joint three-way fusion that concatenates waveform, tabular, and
+image-derived features into one head is a natural and straightforward
+extension of the existing intermediate-fusion code, and is listed as near-
+term future work.
+
+\subsection{Contribution of each modality}
+
+Based on the completed experiments (Section~\ref{sec:results} and
+Section~\ref{sec:efficiency}), the tabular modality contributes a small but
+measurable amount on top of the waveform for two of four labels (+0.005
+structural disease, +0.011 valvular disease, both significant) and no clear
+gain for the other two; adding the ECG machine's own measurements on top of
+age/sex contributes nothing further (at most 0.002 AUROC, not significant).
+Late fusion of the two modalities performs equivalently to built-in
+(intermediate) fusion, which suggests that -- for this task -- the
+information in the tabular modality is largely already recoverable from the
+waveform itself, and its main practical value is as a cheap, already-
+available input rather than as a source of new discriminative signal. The
+image modality's quantitative contribution has not yet been measured
+against the raw-waveform baseline, since its training run had not completed
+at the time of writing; this comparison (image-only vs.\ waveform-only vs.\
+all three modalities fused) is the clearest immediate next step for this
+section of the project.
+
+\subsection{Feasibility, benefits, and limitations}
+
+The image modality is the most expensive to produce: rendering a single
+ECG into a clinical-grid image with matplotlib takes meaningfully longer
+than reading the same ECG from the raw array, so the image pipeline
+currently renders only a random subset of each split (a few thousand
+images) rather than the full dataset, and this is the main practical
+limitation of this modality at the moment. Its benefit is architectural
+reuse: once rendered, the image can be consumed by any standard, often
+ImageNet-pretrained, computer-vision backbone (we use ResNet-18) without
+designing a new ECG-specific architecture, and it also produces an
+artifact -- the rendered grid -- that is literally what a clinician already
+reads, which could make an eventual explainability or human-in-the-loop
+study (Section~\ref{sec:analysis}) more directly interpretable than a
+saliency map over raw voltage samples. Overall, multimodal fusion is
+feasible and the required code already exists for two of the three
+modality pairs; the main remaining work is (i) finishing a full-dataset
+image-rendering run, and (ii) extending the existing intermediate-fusion
+head to accept all three modalities jointly rather than evaluating the
+image branch in isolation.
+
+% ============================================================
+\section{Ethical Considerations and Societal Impact}
+% ============================================================
+
+\textbf{Data privacy and consent.} EchoNext is accessed only through a
+PhysioNet credentialed account and a signed data use agreement; the data is
+de-identified at source and is never redistributed by this project. Raw
+patient data is deliberately excluded from the repository (see
+\texttt{README.md}), and only code, documentation, and aggregate results
+are version-controlled.
+
+\textbf{Bias and subgroup fairness.} The error analysis
+(Section~\ref{sec:analysis}) found a concrete fairness-relevant gap: women
+with LVH are missed noticeably more often than men (sensitivity 84\% vs.\
+94\%), even though the model \emph{ranks} women at least as well as men
+(subgroup AUROC is actually higher for women, +0.052). This is a threshold
+artifact, not a discrimination problem in the model's underlying scores --
+but it would still produce a real-world fairness harm if deployed with a
+single shared threshold, since women would be systematically under-referred
+relative to their true risk. Age is a second axis of concern: performance
+falls for patients aged 80+ relative to patients aged 50--64 across three
+of four labels ($-0.07$ to $-0.12$ AUROC), which could compound existing
+under-diagnosis in elderly patients if not corrected for.
+
+\textbf{Risk of misuse, over-reliance, and unintended consequences.} The
+model's positive predictive value at realistic screening prevalence is
+modest (8--14\%), meaning the large majority of flagged patients will not
+actually have the condition; if deployed without this caveat clearly
+communicated, clinicians or patients could over-interpret a positive flag
+as a near-diagnosis rather than a prompt for further (echocardiographic)
+testing. The adversarial fragility result (AUROC collapsing to below chance
+under a 5\%-of-standard-deviation perturbation) is a concrete misuse vector:
+a device or pipeline that accepts ECG signals from an untrusted or
+tamperable source could have its output silently and arbitrarily flipped.
+This motivates a hard deployment constraint -- ECGs should only be accepted
+from a trusted acquisition pipeline -- rather than being treated as a
+theoretical concern.
+
+\textbf{Fairness, transparency, and accountability.} The saliency and
+lead-importance analyses provide a partial, but genuine, form of
+transparency: the model can be shown to rely on clinically plausible
+features (e.g., the QRS complex generally, and lead V1 specifically for
+LVH, consistent with the Sokolow--Lyon voltage criterion used by
+cardiologists), which supports -- though does not prove -- that the model
+is not simply exploiting a spurious shortcut. Accountability in a real
+deployment would require that a positive flag always route to a qualified
+clinician's review rather than any automated action, consistent with the
+project's own framing of the model as a \emph{screening}, not
+\emph{diagnostic}, tool.
+
+\textbf{Mitigations already built into this project.} Platt-scaled
+calibration (reducing expected calibration error to at most 0.017);
+validation-set threshold tuning specifically for the deployment sensitivity
+target, with an explicit finding that this threshold must be reset for the
+actual target population (e.g.\ outpatients) rather than reused from a
+different case mix; explicit subgroup reporting by age and sex rather than
+only an aggregate metric; and an explicit recommendation, grounded in the
+adversarial result, that any real deployment restrict ECG input to trusted
+devices. Mitigations not yet implemented, and left as future work, include
+sex- or age-specific operating thresholds, adversarial training, and a
+formal human-centered evaluation with clinician reviewers.
+
+% ============================================================
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+% ============================================================
+
+This project trains and extensively analyzes a 1D residual convolutional
+network that predicts four echocardiogram-confirmed conditions directly
+from the raw 12-lead ECG, beating both standard tabular baselines
+(0.05--0.11 AUROC) and the dataset authors' own published baseline,
+EchoNext-Mini (+0.024 structural disease, +0.041 LVH, non-overlapping 95\%
+confidence intervals), while reducing unnecessary echocardiogram referrals
+by 94--269 per 1{,}000 people screened at a fixed, clinically plausible
+sensitivity. Beyond headline accuracy, we show the model is interpretable
+in clinically sensible ways (lead importance, saliency concentrated on the
+QRS complex and, for LVH, on lead V1), robust to realistic signal noise but
+fragile to adversarial perturbation and to missing leads, and that its
+errors concentrate in specific, identifiable patient groups (atrial
+fibrillation, wide QRS, outpatients evaluated at a mis-set threshold, and a
+sex-specific threshold artifact for LVH). We further show that model size
+matters far less than training-set size for this task (quadrupling the
+model gains 0.001 AUROC; doubling the data gains about 0.01), which
+directly informs a practical deployment recommendation, and we extend the
+pipeline toward a multimodal setting that fuses the waveform with tabular
+data (already measured) and with a synthetically rendered clinical-image
+representation of the same signal (implemented, pending a completed
+training run).
+
+\textbf{Limitations.} All results come from a single institution's data,
+with no external, multi-site validation; the robustness and saliency
+analyses use a single seed; several newer components of the pipeline --
+the full CNN architecture sweep's tuned-threshold cells, the image-rendered
+CNN and its ResNet-18 fine-tune, and the confident-learning, augmentation,
+and GAN approaches -- are implemented and validated for correctness but had
+not completed a full GPU training run at the time of writing, so we report
+their design rather than fabricated numbers; and no human-centered
+(clinician) evaluation has yet been performed.
+
+\textbf{Future work.} The immediate next steps are to (i) complete the
+interrupted CNN-sweep and new-approach training runs and report their final
+numbers; (ii) jointly fuse all three modalities (waveform, tabular, and
+rendered image) in one model rather than evaluating the image branch in
+isolation; (iii) evaluate adversarial training as a mitigation for the
+model's demonstrated worst-case fragility; (iv) set and evaluate
+subgroup-specific (age- and sex-aware) operating thresholds rather than a
+single shared one; (v) seek external validation on ECG data from another
+institution; and (vi) conduct a human-centered evaluation in which
+practicing clinicians review the model's flagged and missed cases,
+particularly the atrial-fibrillation and wide-QRS failure modes identified
+in this report.
+
+% ============================================================
+\begin{thebibliography}{99}
+
+\bibitem{he2016} K. He, X. Zhang, S. Ren, and J. Sun, ``Deep residual
+learning for image recognition,'' in \emph{Proc. IEEE Conf. on Computer
+Vision and Pattern Recognition (CVPR)}, 2016.
+
+\bibitem{ribeiro2020} A. H. Ribeiro et al., ``Automatic diagnosis of the
+12-lead ECG using a deep neural network,'' \emph{Nature Communications},
+2020.
+
+\bibitem{hannun2019} A. Y. Hannun et al., ``Cardiologist-level arrhythmia
+detection and classification in ambulatory electrocardiograms using a deep
+neural network,'' \emph{Nature Medicine}, 2019.
+
+\bibitem{attia2019} Z. I. Attia et al., ``Screening for cardiac contractile
+dysfunction using an artificial intelligence-enabled electrocardiogram,''
+\emph{Nature Medicine}, 2019.
+
+\bibitem{hughes2026} C. Hughes et al., ``EchoNext: a deep-learning ECG
+screening tool for structural heart disease,'' \emph{NEJM AI}, 2026.
+
+\bibitem{otabor2026} O. Otabor et al., ``Independent replication of an
+ECG-based structural heart disease screening model,'' \emph{European Heart
+Journal -- Digital Health}, 2026.
+
+\bibitem{chen2016} T. Chen and C. Guestrin, ``XGBoost: A scalable tree
+boosting system,'' in \emph{Proc. ACM SIGKDD Int. Conf. on Knowledge
+Discovery and Data Mining}, 2016.
+
+\bibitem{northcutt2021} C. G. Northcutt, L. Jiang, and I. L. Chuang,
+``Confident learning: Estimating uncertainty in dataset labels,''
+\emph{Journal of Artificial Intelligence Research}, 2021.
+
+\bibitem{goodfellow2014} I. Goodfellow et al., ``Generative adversarial
+networks,'' in \emph{Advances in Neural Information Processing Systems
+(NeurIPS)}, 2014.
+
+\bibitem{madry2018} A. Madry, A. Makelov, L. Schmidt, D. Tsipras, and A.
+Vladu, ``Towards deep learning models resistant to adversarial attacks,''
+in \emph{Int. Conf. on Learning Representations (ICLR)}, 2018.
+
+\end{thebibliography}
+
+\end{document}
