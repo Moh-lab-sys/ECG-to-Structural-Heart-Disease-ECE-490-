@@ -2,6 +2,8 @@
 
 Structural heart disease is usually confirmed by echocardiography, which is expensive and not available everywhere. An ECG costs almost nothing by comparison. This project asks how much of the echo finding can be recovered from the 12-lead ECG alone, and whether the resulting model is good enough to work as a **low-cost triage step**. It is not meant to replace diagnosis.
 
+**EECE 490/690 term project.** The final report, structured to the course rubric, is at [`report/report.tex`](report/report.tex) (built PDF: [`report/report.pdf`](report/report.pdf)). Executed notebook (with real training/evaluation outputs): [Google Drive link](https://drive.google.com/file/d/1AJKJDuZl8AVprLUUMOLFyVS-IZt-Sqg6/view?usp=sharing). This repository: [github.com/Moh-lab-sys/ECG-to-Structural-Heart-Disease-ECE-490-](https://github.com/Moh-lab-sys/ECG-to-Structural-Heart-Disease-ECE-490-).
+
 ## Objectives
 
 - Predict four echo-confirmed targets from the 12-lead ECG:
@@ -49,10 +51,24 @@ pip install -r requirements.txt
 ```
 data/        # local only, not tracked (EchoNext files)
 docs/        # project documentation (preprocessing decisions)
-notebooks/   # exploration and analysis
+notebooks/   # exploration and analysis (see "Notebooks" below)
 src/         # data loading, models, training, evaluation
 results/     # metrics tables and figures
+report/      # final LaTeX report (report.tex, report.pdf)
 ```
+
+## Notebooks
+
+There are four notebooks, each with a distinct role:
+
+| Notebook | Role |
+|---|---|
+| `ECG_to_Structural_Heart_Disease_Screening.ipynb` | The main, **executed** pipeline: tabular baselines, the 1D ResNet waveform model (9 trained models), and the full model-analysis/robustness/efficiency study (Parts A–D). Nearly all numbers in `report/report.tex` come from this notebook's real outputs. |
+| `ECG_8cells_runall.ipynb` | A focused 1D/2D CNN architecture sweep (plain vs. balanced loss, fixed vs. tuned threshold), plus a second multimodal representation: each ECG rendered as a clinical-style image (`ecg_plot`) and fed to a CNN and a fine-tuned ResNet-18. |
+| `ECG_new_approaches.ipynb` | Three data-centric approaches layered on the CNNs above: confident learning (label-error detection + retraining), ECG-specific data augmentation, and a conditional GAN with soft label probabilities — each closing the loop with a retrain-and-compare step. |
+| `ECG_merged.ipynb` | All of the above combined into one notebook, in a single run order, with duplicate data-loading cells removed. Use this one for an end-to-end run. |
+
+Several components of the CNN sweep and the three new approaches are implemented and validated for correctness but have not yet completed a full GPU training run (see `report/README.md` for exactly which numbers are real vs. pending); the report is explicit about this distinction throughout.
 
 ## Disclaimer
 
