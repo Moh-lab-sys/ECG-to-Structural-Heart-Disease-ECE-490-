@@ -1209,6 +1209,25 @@ and (ii) extending the existing intermediate-fusion head to accept all
 three modalities jointly rather than evaluating the image branch in
 isolation.
 
+\textbf{Proposed, not implemented: derived-feature-guided focusing.} A
+fourth fusion idea we wanted to implement, but did not have time to build or
+test, is to use a small set of derived features (e.g., beat-to-beat
+interval variability, QRS width, or a simple anomaly score computed from
+the signal) to first localize \emph{where} in the 10-second recording the
+irregular segment most likely sits, and then have the CNN concentrate its
+prediction on that located region rather than weighting the whole signal
+uniformly. In effect, the derived features would act as a cheap,
+pre-computed attention cue: a localization step first flags the likely
+irregular window, and the CNN's convolutional features in that window are
+then up-weighted (or the window is cropped and fed in at higher
+resolution) before the final prediction. This is a plausible complement to
+the saliency and lead-shuffling results in Section~\ref{sec:analysis},
+which already show that the model's attribution concentrates on specific,
+narrow parts of the heartbeat; an explicit localize-then-focus mechanism
+could make that concentration an explicit part of the architecture rather
+than only an after-the-fact observation. We leave the design and
+evaluation of this approach to future work.
+
 
 % ============================================================
 \section{Ethical Considerations and Societal Impact}
