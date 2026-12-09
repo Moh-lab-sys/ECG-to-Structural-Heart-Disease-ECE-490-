@@ -15,15 +15,22 @@ over with little or no change.
 
 ## What the numbers are based on
 
-Every number in the Results, Model Analysis, and Efficiency sections is taken
-directly from the already-executed `notebooks/ECG_to_Structural_Heart_Disease_Screening.ipynb`
-(the 1D ResNet waveform model, trained and evaluated on the real EchoNext
-data on a GPU), plus one partial, real (interrupted) run of the CNN
-architecture sweep. Sections describing newer components that have not yet
-finished a full training run (the `ecg_plot` image-rendering pipeline, the
-pretrained-ResNet-18 fine-tune, confident learning, augmentation, and the
-conditional GAN) describe their implemented methodology honestly, without
-invented results — flagged explicitly in the text as pending a completed run.
+The Used Model(s)/Dataset(s), Results, Model Analysis and Robustness
+Evaluation, Efficiency/Scalability/Resource Constraints, and Multimodal
+Modeling and Data Fusion sections (the waveform-ResNet modeling, evaluation,
+and analysis work) are based on Hayam's completed write-up and real,
+executed results for the 1D ResNet waveform model (`notebooks/ECG_to_Structural_Heart_Disease_Screening.ipynb`),
+including the full discrimination/screening/calibration tables, the
+EchoNext-Mini comparison, the perturbation/adversarial/subgroup/error/
+explainability analyses, the training-data- and model-size efficiency
+sweeps, and the fusion-contribution analysis, each with its original figure
+(`report/figures/`). The CNN architecture sweep subsection remains a partial,
+real (interrupted) run, reported honestly as pending completion for its
+threshold-tuned and other-disease cells. Sections describing newer
+components that have not yet finished a full training run (the `ecg-plot`
+image-rendering pipeline, the pretrained-ResNet-18 fine-tune, confident
+learning, augmentation, and the conditional GAN) describe their implemented
+methodology honestly, without invented results.
 
 **Before submitting:** fill in the actual group member names on the title
 page (currently a placeholder), and re-run the CNN sweep / new-approaches
