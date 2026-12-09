@@ -6,3 +6,5 @@ __pycache__/
 .venv/
 *.pt
 *.ckpt
+# Per-patient predicted probabilities (derived from restricted data): never commit
+*.npz
