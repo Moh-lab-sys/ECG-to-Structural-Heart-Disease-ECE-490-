@@ -24,18 +24,20 @@ including the full discrimination/screening/calibration tables, the
 EchoNext-Mini comparison, the perturbation/adversarial/subgroup/error/
 explainability analyses, the training-data- and model-size efficiency
 sweeps, and the fusion-contribution analysis, each with its original figure
-(`report/figures/`). The CNN architecture sweep subsection remains a partial,
-real (interrupted) run, reported honestly as pending completion for its
-threshold-tuned and other-disease cells. Sections describing newer
-components that have not yet finished a full training run (the `ecg-plot`
-image-rendering pipeline, the pretrained-ResNet-18 fine-tune, confident
-learning, augmentation, and the conditional GAN) describe their implemented
-methodology honestly, without invented results.
+(`report/figures/`). The CNN architecture sweep (Section 4.5) reports every cell that finished in a
+real, complete Colab run: depthwise 1D and 2D CNNs, plain and balanced loss,
+threshold 0.5 for structural disease and validation-tuned thresholds for the
+other three labels, with confusion matrices. The one cell that did not finish
+(2D CNN, balanced loss, tuned thresholds) is marked as such. Sections
+describing components that have not yet finished a training run (the
+`ecg-plot` image-rendering pipeline, the pretrained-ResNet-18 fine-tune,
+confident learning, augmentation, and the conditional GAN) describe their
+implemented methodology without invented results.
 
-**Before submitting:** fill in the actual group member names on the title
-page (currently a placeholder), and re-run the CNN sweep / new-approaches
-notebooks to completion so Section 4.3 and Section 6 (Multimodal) can report
-real numbers for those components too.
+**Before submitting:** run `notebooks/ECG_new_approaches.ipynb` and the
+`ecg_plot` cells of `notebooks/ECG_8cells_runall.ipynb` to completion, then add
+their numbers to Section 4.5 and Section 7 (Multimodal). `docs/journey.md` lists
+what is still open.
 
 ## Compiling
 

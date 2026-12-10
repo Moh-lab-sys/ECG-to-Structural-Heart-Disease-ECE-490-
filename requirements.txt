@@ -7,12 +7,18 @@ scipy
 wfdb
 neurokit2
 
-# Measurement-based model
+# Tabular / measurement models and metrics
 scikit-learn
 xgboost
 
-# Waveform model
+# Waveform models (1D ResNet, CNN sweep, GAN, ResNet-18 on rendered images)
 torch
+torchvision
+
+# Data-centric approaches
+cleanlab        # confident learning (label-error detection)
+ecg-plot        # renders an ECG as a clinical-style image
+pillow
 
 # Plotting
 matplotlib
@@ -21,3 +27,6 @@ seaborn
 # Notebooks
 jupyter
 tqdm
+
+# Tests (python -m pytest)
+pytest
