@@ -135,14 +135,29 @@ def spoken(sub):
     return s
 
 # ---------------------------------------------------------------- narration
+VOICE = os.environ.get("FILM_VOICE", "af_heart")
+KOKORO_DIR = os.environ.get("KOKORO_DIR", "")  # holds model.onnx + voices.bin (Kokoro-82M ONNX)
+_kokoro = None
+def _tts_raw(text, raw):
+    """Neural voice (Kokoro-82M) when KOKORO_DIR is set, else eSpeak NG + MBROLA."""
+    global _kokoro
+    if KOKORO_DIR:
+        import soundfile as sf
+        from kokoro_onnx import Kokoro
+        if _kokoro is None:
+            _kokoro = Kokoro(f"{KOKORO_DIR}/model.onnx", f"{KOKORO_DIR}/voices.bin")
+        audio, sr = _kokoro.create(text, voice=VOICE, speed=0.98, lang="en-gb" if VOICE.startswith("b") else "en-us")
+        sf.write(raw, audio, sr)
+        return "highpass=f=60,acompressor=threshold=0.2:ratio=2:attack=10:release=200,apad=pad_dur=0.5,aecho=0.8:0.6:40|75:0.06|0.03,volume=1.6"
+    subprocess.run(["espeak-ng", "-v", "mb-us2", "-s", "158", "-p", "28", "-w", raw, text], check=True)
+    return "highpass=f=70,lowpass=f=8500,acompressor=threshold=0.1:ratio=3,apad=pad_dur=0.5,aecho=0.7:0.5:90|170:0.22|0.12,volume=2.2"
+
 def synth(text):
-    key = hashlib.md5(text.encode()).hexdigest()[:12]; out = f"{WORK}/{key}.wav"
+    key = hashlib.md5(f"{VOICE if KOKORO_DIR else 'espeak'}|{text}".encode()).hexdigest()[:12]; out = f"{WORK}/{key}.wav"
     if not os.path.exists(out):
         raw = f"{WORK}/{key}_raw.wav"
-        subprocess.run(["espeak-ng", "-v", "mb-us2", "-s", "158", "-p", "28", "-w", raw, text], check=True)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-ar", "44100", "-ac", "1", "-af",
-                        "highpass=f=70,lowpass=f=8500,acompressor=threshold=0.1:ratio=3,apad=pad_dur=0.5,aecho=0.7:0.5:90|170:0.22|0.12,volume=2.2",
-                        out], check=True)
+        af = _tts_raw(text, raw)
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-ar", "44100", "-ac", "1", "-af", af, out], check=True)
     with wave.open(out) as w: n, sr = w.getnframes(), w.getframerate(); dur = n / sr
     data = np.frombuffer(wave.open(out).readframes(n), dtype="<i2").astype(np.float32) / 32768
     return data, dur - .45  # speech duration without echo pad
