@@ -302,14 +302,26 @@ implement and sweep 1D and 2D convolutional networks with both a plain loss
 and a false-negative-weighted, focal-style loss
 ($\mathrm{pos\_weight}\times(1-p_t)^{\gamma}$), at a fixed threshold of 0.5
 and at a per-label threshold tuned on validation (Youden's $J$ statistic).
-The 1D variant uses depthwise-separable convolutions (a $7$-tap convolution
-applied independently to each of the 12 leads, followed by a $1\times1$
-pointwise convolution that combines information across leads) rather than a
-single shared dense convolution across all leads; this reflects a
-physiologically motivated design choice -- each lead is first filtered on
-its own before lead-to-lead combination is learned -- and, as discussed in
-Section~\ref{sec:results}, was necessary to fix an early under-capacity
-version of this architecture. The 2D variant reshapes the same $(12,2500)$
+The 1D variant is a \emph{depthwise-separable} CNN. Each of its four
+blocks applies (i) a depthwise 1D convolution (kernel 7, \texttt{groups}
+equal to the number of input channels, so every channel is filtered by its
+own $M{=}4$ temporal filters and no channels are mixed at this step),
+batch normalisation and ReLU, then (ii) a $1\times1$ pointwise convolution
+that mixes the filtered channels into the block's output width, followed by
+batch normalisation, ReLU and max-pooling by 2. Channel widths are
+$12\rightarrow32\rightarrow64\rightarrow128\rightarrow128$, followed by
+global average pooling, dropout 0.3 and a linear layer with four logits. In
+the first block the ``channels'' are the 12 leads, so each lead gets 4
+private temporal pattern detectors (48 filters in total) before any
+cross-lead combination is learned -- a physiologically motivated inductive
+bias, since each lead views the same heart from a different angle. In the
+deeper blocks the channels are learned feature maps rather than leads, so
+there the depthwise step simply means each feature map is filtered
+separately before the pointwise mix. The multiplier $M{=}4$ matters: with
+$M{=}1$ (one filter per lead) the depthwise step was too narrow and the
+model under-fit relative to a full convolutional network; this early
+under-capacity version is the one referred to in
+Section~\ref{sec:results}. The 2D variant reshapes the same $(12,2500)$
 signal into a single-channel pseudo-image and applies 2D convolutions with
 asymmetric (time-only, then time-and-lead) pooling.
 
@@ -421,42 +433,146 @@ reduces this to at most 0.017 (structural disease is already well
 calibrated at 0.018).
 
 \subsection{CNN architecture sweep}
+\label{sec:cnn-sweep}
 
-A partial, real training run of the fixed depthwise-separable 1D CNN and
-the 2D (pseudo-image) CNN is reported in Table~\ref{tab:cnn-sweep}; the
-Colab session that produced it was interrupted before the threshold-tuned,
-three-other-disease cells could finish, so those are reported as pending
-rather than fabricated.
+Table~\ref{tab:cnn-sweep} reports the completed runs of the depthwise 1D CNN
+and the 2D (pseudo-image) CNN on the test split (5{,}442 ECGs), each with a
+plain binary cross-entropy loss and with a ``balanced'' loss. Structural
+disease (any SHD, prevalence 42.6\%) is evaluated at a fixed threshold of
+0.5; the other three diseases are evaluated at a per-label threshold chosen
+on the validation split (Youden's $J$), see
+Section~\ref{sec:threshold-rationale}. Confusion matrices for every row are
+in Figures~\ref{fig:cm-shd} and~\ref{fig:cm-tuned}.
 
 \begin{table}[h]
 \centering
-\caption{CNN sweep, structural disease only, threshold 0.5 (plain and
-balanced loss). Completed runs only.}
+\caption{CNN sweep on the test split. Structural disease: threshold 0.5.
+Other diseases: threshold tuned on validation. ``Balanced'' = class-weighted
+focal-style loss with the false-negative multiplier selected on validation.}
 \label{tab:cnn-sweep}
-\begin{tabular}{lcccc}
+\small
+\begin{tabular}{llcccccc}
 \toprule
-Model & AUROC & Accuracy & Recall & Precision \\
+Model & Label & Thr. & AUROC & Acc. & Recall & Prec. \\
 \midrule
-1D CNN (depthwise), plain loss     & 0.835 & 0.761 & 0.674 & 0.741 \\
-1D CNN (depthwise), balanced loss  & 0.832 & 0.760 & 0.658 & 0.748 \\
-2D CNN (pseudo-image), plain loss  & 0.826 & 0.751 & 0.720 & 0.702 \\
+1D, plain    & Structural disease & 0.50  & 0.835 & 0.761 & 0.674 & 0.741 \\
+1D, balanced & Structural disease & 0.50  & 0.832 & 0.760 & 0.658 & 0.748 \\
+2D, plain    & Structural disease & 0.50  & 0.826 & 0.751 & 0.720 & 0.702 \\
+2D, balanced & Structural disease & 0.50  & 0.823 & 0.498 & 0.979 & 0.458 \\
+\midrule
+1D, plain    & Reduced EF         & 0.236 & 0.894 & 0.838 & 0.783 & 0.528 \\
+1D, plain    & Valvular disease   & 0.172 & 0.810 & 0.730 & 0.756 & 0.334 \\
+1D, plain    & LVH                & 0.153 & 0.767 & 0.669 & 0.748 & 0.341 \\
+1D, balanced & Reduced EF         & 0.546 & 0.890 & 0.834 & 0.768 & 0.520 \\
+1D, balanced & Valvular disease   & 0.570 & 0.807 & 0.702 & 0.785 & 0.314 \\
+1D, balanced & LVH                & 0.578 & 0.769 & 0.659 & 0.762 & 0.335 \\
+2D, plain    & Reduced EF         & 0.439 & 0.891 & 0.828 & 0.792 & 0.509 \\
+2D, plain    & Valvular disease   & 0.191 & 0.801 & 0.751 & 0.710 & 0.350 \\
+2D, plain    & LVH                & 0.147 & 0.767 & 0.679 & 0.744 & 0.348 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The depthwise 1D CNN reaches an AUROC within 0.009--0.013 of the dedicated
-1D ResNet on the same label, confirming that the architecture, once fixed
-(Section~\ref{sec:analysis}), is competitive rather than under-fit. On this
-run, the false-negative-weighted loss selected a multiplier of 1.0 (i.e.\
-no extra weighting) by validation F1 at the fixed threshold, so its result
-is nearly identical to the plain-loss run; a full, uninterrupted sweep is
-needed to confirm whether a stronger weighting helps once the
-threshold-tuned, three-other-disease cells are completed. The
-\texttt{ecg\_plot}-rendered-image CNN, its pretrained-ResNet-18 fine-tune,
-and the confident-learning/augmentation/GAN approaches are implemented
-(Section~4.2 and the accompanying notebooks) but have not yet completed a
-GPU training run at the time of writing; we report their methodology above
-and in Section~\ref{sec:multimodal} rather than unverified numbers.
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.36\textwidth]{figures/cm_cnn1d_plain_thr05.png}\hspace{4mm}
+\includegraphics[width=0.40\textwidth]{figures/cm_cnn1d_bal_thr05.png}\\[2mm]
+\includegraphics[width=0.36\textwidth]{figures/cm_cnn2d_plain_thr05.png}\hspace{4mm}
+\includegraphics[width=0.40\textwidth]{figures/cm_cnn2d_bal_thr05.png}
+\caption{Test-set confusion matrices for structural disease at threshold
+0.5 (rows: true label, columns: prediction). Top: depthwise 1D CNN, plain
+vs.\ balanced loss. Bottom: 2D CNN, plain vs.\ balanced loss; the balanced
+2D model flags 91\% of all patients as positive.}
+\label{fig:cm-shd}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\textwidth]{figures/cm_cnn1d_plain_tuned.png}\\[1mm]
+\includegraphics[width=\textwidth]{figures/cm_cnn1d_bal_tuned.png}\\[1mm]
+\includegraphics[width=\textwidth]{figures/cm_cnn2d_plain_tuned.png}
+\caption{Test-set confusion matrices for reduced EF, valvular disease and
+LVH at validation-tuned thresholds. Top to bottom: 1D plain, 1D balanced,
+2D plain.}
+\label{fig:cm-tuned}
+\end{figure}
+
+\textbf{Depthwise 1D CNN vs.\ the other models.} The depthwise 1D CNN
+reaches 0.835 AUROC for structural disease, 0.009--0.013 below the dedicated
+1D ResNet, and it is the best of the four CNN variants on this label. It is
+also slightly ahead of the 2D CNN (0.826), even though the 2D model has
+more flexibility in how it combines leads, consistent with treating each
+lead as its own 1D signal being a good inductive bias for this problem.
+
+\textbf{Jump from plain to balanced loss.} The balanced loss weights
+positives by $\mathrm{FN\_MULT}\times n_{neg}/n_{pos}$ and multiplies each
+term by a focal factor $(1-p_t)^{\gamma}$ with $\gamma=2$. Note that even
+$\mathrm{FN\_MULT}=1.0$ is a full inverse-frequency re-weighting plus the
+focal term, not ``no extra weighting''. The effect was small for the 1D CNN
+and large for the 2D CNN:
+\begin{itemize}[nosep]
+\item \emph{1D, structural disease (FN\_MULT = 1.0 selected).} AUROC
+  0.835$\rightarrow$0.832, recall 0.674$\rightarrow$0.658, precision
+  0.741$\rightarrow$0.748. Missed cases rose from 756 to 793 and false
+  alarms fell from 546 to 513: practically no change. Because the
+  validation sweep selected the weakest weighting, a stronger penalty on
+  false negatives did not help at threshold 0.5.
+\item \emph{2D, structural disease (FN\_MULT = 1.5 selected).} AUROC
+  barely moves (0.826$\rightarrow$0.823), but accuracy collapses
+  0.751$\rightarrow$0.498 and recall jumps 0.720$\rightarrow$0.979, with
+  precision falling 0.702$\rightarrow$0.458. Missed cases drop from 648 to
+  49 but false alarms rise from 709 to 2{,}683, i.e.\ the model is now
+  positive for almost everyone (specificity 14\%). The ranking of patients
+  is unchanged (same AUROC); what changed is calibration, because the
+  weighting shifts all predicted probabilities upward, so 0.5 is no longer
+  a sensible cut-off for this model.
+\item \emph{Other three diseases, tuned thresholds (1D).} AUROC changes by
+  at most 0.004 (reduced EF 0.894$\rightarrow$0.890, valvular
+  0.810$\rightarrow$0.807, LVH 0.767$\rightarrow$0.769), recall moves
+  between $-0.015$ and $+0.029$, and precision between $-0.020$ and
+  $-0.006$. The tuned threshold itself jumps from 0.15--0.24 to 0.55--0.58,
+  which is the same calibration shift as above: the balanced loss moves the
+  probabilities, and the validation-tuned threshold moves with them to
+  reach almost the same operating point.
+\end{itemize}
+Overall, the balanced loss does not improve discrimination (AUROC is flat
+or marginally lower in every comparison) and mainly relocates the operating
+point. The fixed 0.5 threshold is only safe with the plain loss; if the
+balanced loss is used, the threshold must be re-tuned. The 2D balanced
+structural-disease result should therefore be read as a threshold artefact,
+not as evidence that the 2D model detects more disease. The 2D balanced
+loss with tuned thresholds for the three other diseases did not complete in
+this run and is not reported.
+
+\textbf{Image-based and data-centric approaches.} The
+\texttt{ecg\_plot}-rendered-image CNN, its pretrained ResNet-18 fine-tune,
+and the confident-learning, augmentation and GAN approaches are implemented
+(Section~4.2 and the accompanying notebooks) but have not completed a GPU
+training run at the time of writing; we report their methodology above and
+in Section~\ref{sec:multimodal} rather than unverified numbers.
+
+\subsubsection*{Why the threshold is tuned for the other three diseases}
+\label{sec:threshold-rationale}
+Structural disease is close to balanced in the test set (42.6\% positive),
+so a probability of 0.5 is a natural decision point. The other three
+labels are much rarer (test prevalence: reduced EF 17.7\%, valvular disease
+15.4\%, LVH 19.5\%). A network trained on a rare class outputs probabilities
+that cluster near that class's base rate, so very few ECGs ever reach 0.5
+and a fixed 0.5 cut-off would label almost everything negative: high
+accuracy but poor sensitivity, which defeats the purpose of a screening
+test whose cost of a missed case (an undiagnosed reduced ejection fraction,
+valve lesion or hypertrophy) is higher than the cost of an extra
+echocardiogram. The tuned thresholds confirm this: for the plain-loss 1D
+CNN they are 0.236, 0.172 and 0.153, i.e.\ close to each label's prevalence
+rather than to 0.5. We choose the threshold that maximises Youden's
+$J=\text{sensitivity}+\text{specificity}-1$ on the \emph{validation} split,
+which weights both kinds of error equally and does not depend on prevalence,
+and then apply that fixed value once to the test split. Choosing it on
+validation rather than test avoids leaking test labels into the operating
+point, and it is the same rule used for every tuned cell in
+Table~\ref{tab:cnn-sweep}. Tuning does not change AUROC (a threshold-free
+measure); it only trades accuracy and precision for sensitivity, which is
+visible in the precision of 0.31--0.53 at recall of 0.71--0.79.
 
 \subsection{Comparison with the published EchoNext-Mini baseline}
 
@@ -870,7 +986,7 @@ training run).
 \textbf{Limitations.} All results come from a single institution's data,
 with no external, multi-site validation; the robustness and saliency
 analyses use a single seed; several newer components of the pipeline --
-the full CNN architecture sweep's tuned-threshold cells, the image-rendered
+the 2D balanced-loss tuned-threshold cell, the image-rendered
 CNN and its ResNet-18 fine-tune, and the confident-learning, augmentation,
 and GAN approaches -- are implemented and validated for correctness but had
 not completed a full GPU training run at the time of writing, so we report
@@ -878,7 +994,7 @@ their design rather than fabricated numbers; and no human-centered
 (clinician) evaluation has yet been performed.
 
 \textbf{Future work.} The immediate next steps are to (i) complete the
-interrupted CNN-sweep and new-approach training runs and report their final
+2D balanced-loss tuned-threshold cell and the new-approach training runs and report their final
 numbers; (ii) jointly fuse all three modalities (waveform, tabular, and
 rendered image) in one model rather than evaluating the image branch in
 isolation; (iii) evaluate adversarial training as a mitigation for the
