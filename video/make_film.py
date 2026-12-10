@@ -202,7 +202,7 @@ def s_brain(ax, t, T):
         15, TXT, da)
 
 def s_result(ax, t, T):
-    kicker(ax, t, T, "ACT IV", "The result", "5,442 test patients  ·  3-seed mean")
+    kicker(ax, t, T, "ACT V", "The result", "5,442 test patients  ·  3-seed mean")
     fade = 1 - pr(t, T - .5, T)
     Y = lambda v: 570 - (v - .5) / .5 * 360
     for v in (.6, .7, .8, .9, 1.0):
@@ -235,10 +235,10 @@ def s_result(ax, t, T):
         txt(ax, 962, yy + 36, "→", 20, DIM, a * k)
         txt(ax, 1000, yy + 36, f"{base + (mine - base) * k:.3f}", 24, TEAL, a * k, "bold")
         txt(ax, 1126, yy + 36, f"+{(mine - base) * k:.3f}", 15, AMBER, a * k, "bold")
-    txt(ax, 874, 540, "non-overlapping 95% CIs on LVH", 12, DIM, pr(t, 9.4, 10.2) * fade, style="italic")
+    txt(ax, 874, 540, "published numbers, not a paired test \u2014 see Act IX", 12, DIM, pr(t, 9.4, 10.2) * fade, style="italic")
 
 def s_dots(ax, t, T):
-    kicker(ax, t, T, "ACT V", "Screening, not diagnosing", "Reduced EF  ·  ~90% sensitivity  ·  per 1,000 people")
+    kicker(ax, t, T, "ACT VI", "Screening, not diagnosing", "Reduced EF  ·  ~90% sensitivity  ·  per 1,000 people")
     fade = 1 - pr(t, T - .5, T)
     for r, (lab, n, c, y0) in enumerate([("Measurement model", 668, AMBER, 190), ("Waveform model", 399, TEAL, 420)]):
         a = pr(t, .8 + r * 1.6, 1.6 + r * 1.6) * fade
@@ -255,7 +255,7 @@ def s_dots(ax, t, T):
     rect(ax, 900, 300, 310, 140, fc="#0c1a1c", ec=TEAL, a=s, lw=1.5)
     txt(ax, 1055, 355, f"−{int(269 * pr(t, 5.8, 7.0))}", 54, TEAL, s, "bold", "center")
     txt(ax, 1055, 408, "unnecessary echoes per 1,000", 13, TXT, s, ha="center")
-    txt(ax, 70, 640, "Other labels: 654 vs 748 (structural)  ·  500 vs 655 (valvular)  ·  616 vs 746 (LVH)  ·  sensitivity held at 0.88–0.90",
+    txt(ax, 70, 640, "Other labels: 654 vs 748 (structural)  ·  500 vs 655 (valvular)  ·  616 vs 746 (LVH)  ·  PPV only 8–14% at 5% prevalence: it rules out, it does not diagnose",
         13, DIM, pr(t, 6.6, 7.4) * fade)
 
 def beat(t, i, n=4.0):
@@ -263,19 +263,19 @@ def beat(t, i, n=4.0):
     return a, t - i * n
 
 def s_twists(ax, t, T):
-    kicker(ax, t, T, "ACT VI", "The jumps", "bugs, breakthroughs, and bad news")
+    kicker(ax, t, T, "ACT VII", "The jumps", "bugs, breakthroughs, and bad news")
     # 1 : yes-to-everyone
     a, u = beat(t, 0)
     if a > 0:
         txt(ax, 70, 250, "TWIST 1", 13, RED, a, "bold"); txt(ax, 70, 292, "The model that\nsaid yes to everyone", 28, TXT, a, "bold", linespacing=1.2)
         txt(ax, 70, 400, "2D CNN, balanced-loss cell:\nB and D shared one checkpoint, but the loss weight\nwas picked at a tuned threshold and reported at 0.5.", 14, DIM, a, linespacing=1.5)
-        k = pr(u, 1.6, 3.0)
-        for j, (n, b, f_, c) in enumerate([("Accuracy", .445, .751, AMBER), ("Recall", .998, .720, BLUE)]):
-            y = 300 + j * 110; v = b + (f_ - b) * k
-            txt(ax, 700, y - 28, n, 14, TXT, a, "bold"); txt(ax, 1190, y - 28, f"{v:.3f}", 22, c if k < .05 else TEAL, a, "bold", "right")
+        for j, (n, b, c) in enumerate([("Accuracy", .445, AMBER), ("Recall", .998, BLUE)]):
+            y = 300 + j * 110; v = b * pr(u, .6, 1.6)
+            txt(ax, 700, y - 28, n, 14, TXT, a, "bold"); txt(ax, 1190, y - 28, f"{v:.3f}", 22, RED, a, "bold", "right")
             ax.add_patch(Rectangle((700, y), 490, 16, fc=LINE, ec="none", alpha=a))
-            ax.add_patch(Rectangle((700, y), 490 * v, 16, fc=RED if k < .5 else TEAL, ec="none", alpha=a))
-        txt(ax, 700, 520, "fix: train and cache B and D separately", 15, TEAL, a * pr(u, 2.2, 3.0), "bold")
+            ax.add_patch(Rectangle((700, y), 490 * v, 16, fc=RED, ec="none", alpha=a))
+        txt(ax, 700, 500, "fix in code: B and D now train and cache separately", 15, TEAL, a * pr(u, 2.2, 3.0), "bold")
+        txt(ax, 700, 530, "re-run of the fixed cell: still pending \u2014 no result claimed", 14, AMBER, a * pr(u, 2.6, 3.4), style="italic")
     # 2 : filters
     a, u = beat(t, 1)
     if a > 0:
@@ -287,7 +287,7 @@ def s_twists(ax, t, T):
         for L in range(12):
             for f_ in range(int(round(m))):
                 ax.add_patch(Rectangle((690 + L * 18, 470 + f_ * 9), 14, 6, fc=TEAL, ec="none", alpha=.85 * a))
-        txt(ax, 790, 560, "AUROC 0.835  ·  within 0.009 of the ResNet", 15, AMBER, a * pr(u, 2.2, 3.0), "bold", "center")
+        txt(ax, 790, 560, "AUROC 0.835 in a partial, interrupted run  ·  0.009 below the ResNet", 15, AMBER, a * pr(u, 2.2, 3.0), "bold", "center")
     # 3 : whisper
     a, u = beat(t, 2)
     if a > 0:
@@ -332,7 +332,7 @@ def s_twists(ax, t, T):
             txt(ax, 300 + 800 * (v / .010) * k * .8 + 14, y - 2, f"+{v * k:.3f} AUROC", 16, c, a, "bold")
 
 def s_bets(ax, t, T):
-    kicker(ax, t, T, "ACT VII", "Three new bets", "Mohammad + Claude  ·  Dec 8–9", AMBER)
+    kicker(ax, t, T, "ACT VIII", "Three new bets", "Mohammad + Claude  ·  Dec 8–9", AMBER)
     fade = 1 - pr(t, T - .5, T)
     cards = [("Confident learning", "flag likely label errors\nfrom out-of-fold predictions", "drop them  →  retrain  →  compare"),
              ("ECG-specific augmentation", "perturb the signal the way\nreal recordings vary", "augment  →  retrain  →  compare"),
