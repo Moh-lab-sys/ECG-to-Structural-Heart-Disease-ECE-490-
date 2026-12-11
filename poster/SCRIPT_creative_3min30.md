@@ -10,9 +10,9 @@ Theme: **"Reading the box vs. opening the box."** About 470 spoken words. [Brack
 Picture a hospital waiting list for heart ultrasounds. One long line, and the sickest patient may be standing at the back. An echo is the gold standard, but it is slow and costly. An ECG takes ten seconds and costs almost nothing. So our question is simple: can those ten seconds tell us who should skip the line? We predict four things: any structural heart disease, weak pumping, valve disease and thick muscle. I'll show you the three jumps we made to get there.
 
 ## Jump 1: Reading the box (0:25 – 0:55) · Panel 2
-[Point to 0.764]
+[Point to the heartbeat figure, then 0.764]
 
-First jump: read the label on the box. That means age, sex and the numbers the ECG machine already prints. XGBoost scores 0.764. But ask it to catch 90 percent of sick patients, and only 61 percent of its alarms are real. The label alone stalls around 0.76. Quick honesty note: this one used my own random split.
+First jump: read the label on the box. That means age, sex and the numbers the machine already prints from each beat: the P wave, the QRS complex, the T wave, and the PR, QRS and QT intervals. XGBoost scores 0.764. But ask it to catch 90 percent of sick patients, and only 61 percent of its alarms are real. The label alone stalls around 0.76. Quick honesty note: this one used my own random split.
 
 ## Jump 2: Opening the box (0:55 – 2:15) · Panel 3
 [Point to 0.835, then the table]

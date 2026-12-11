@@ -50,8 +50,8 @@ def card(n,title,x,y,w,h):
     text(x+1.4,y+0.33,w-1.7,0.92,[[R(title,38,True,INK,font='Cambria')]],'m',f'title {n}')
 
 X=0.9; W=22.2; IX=X+0.4; IW=W-0.8
-Y=4.3; G=0.5
-H=[3.8,3.7,9.5,3.8,5.3]   # sums to 26.1 -> ends at 32.4
+Y=4.3; G=0.35
+H=[3.8,4.5,9.5,3.8,5.3]   # sums to 26.1 -> ends at 32.4
 ys=[Y]
 for h in H[:-1]: ys.append(ys[-1]+h+G)
 
@@ -65,9 +65,12 @@ for i,(t,c) in enumerate([('SHD',RED),('Reduced EF',BLUE),('Valvular',BLUE),('LV
 
 # ---- 2: Jump 1 ----
 y=ys[1]; card(2,'Jump 1: measurements alone',X,y,W,H[1])
-text(IX,y+1.4,6.0,1.4,[[R('0.764',80,True,RED)]],'m','stat jump1')
-text(IX+6.2,y+1.4,IW-6.2,1.7,[[R('XGBoost on age, sex and ECG-machine measurements (SHD AUROC). SVM reaches 0.742. Set to catch 90% of patients, XGBoost is right only 61% of the time it flags one.',26)]],'t','text jump1')
-text(IX,y+2.85,IW,0.6,[[R('Our own random split of the table, not the official test split.',20,False,MUTE,True)]],'t','note jump1')
+text(IX,y+1.3,5.2,1.2,[[R('0.764',72,True,RED)]],'m','stat jump1')
+text(IX+5.3,y+1.45,4.4,1.0,[[R('SHD AUROC, XGBoost',20,True,INK)],[R('SVM: 0.742',20,False,BODY)]],'m','stat label jump1')
+text(IX,y+2.6,9.7,1.2,[[R('Trained on age, sex and the ECG machine\'s measurements. Set to catch 90% of patients, it is right only 61% of the time it flags one.',22)]],'t','text jump1')
+text(IX,y+3.95,9.7,0.4,[[R('Our own random split, not the official test split.',17,False,MUTE,True)]],'t','note jump1')
+sp.add_picture('/tmp/claude-0/s/642780034320/scratchpad/ecg/beat.png',I(IX+10.2),I(y+1.3),width=I(IW-10.2)).name='ECG beat figure'
+text(IX+10.2,y+1.3+(IW-10.2)*795/3420+0.08,IW-10.2,0.4,[[R('One heartbeat (schematic). The machine prints these intervals; the CNNs read the whole waveform.',17,False,MUTE,True)]],'t','figure caption')
 
 # ---- 3: Jump 2 (CNNs) ----
 y=ys[2]; card(3,'Jump 2: CNNs read the raw waveform',X,y,W,H[2])

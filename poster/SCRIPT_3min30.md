@@ -10,9 +10,9 @@ About 500 spoken words at a relaxed 150 words per minute. Panel numbers match th
 Hi, I'm Mohammad. Structural heart disease is confirmed with an echocardiogram, which is costly. An ECG is nearly free. So can a ten-second ECG help decide who gets an echo first? Not to diagnose, just to triage. We predict four things: any structural heart disease, reduced ejection fraction, valve disease, and LVH. My part is the three jumps that got us to the final model.
 
 ## Panel 2: Jump 1, measurements alone (0:25 – 0:55)
-[Point to 0.764]
+[Point to the heartbeat figure, then 0.764]
 
-Jump one: measurements only, meaning age, sex and the numbers the ECG machine prints. XGBoost reaches 0.764 AUROC for structural disease, SVM 0.742. And when set to catch 90 percent of patients, XGBoost is right only 61 percent of the time. Measurements stall around 0.76. This one used my own random split, which is noted on the panel.
+Jump one: measurements only, meaning age, sex and the numbers the ECG machine prints from each beat: the PR, QRS and QT intervals. XGBoost reaches 0.764 AUROC for structural disease, SVM 0.742. And when set to catch 90 percent of patients, XGBoost is right only 61 percent of the time. Measurements stall around 0.76. This one used my own random split, which is noted on the panel.
 
 ## Panel 3: Jump 2, CNNs read the raw waveform (0:55 – 2:15)
 [Point to the three numbers, then the table, then the red row]
