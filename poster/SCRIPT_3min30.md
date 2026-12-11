@@ -33,7 +33,7 @@ Jump three: is it the architecture? An RNN, a convolution plus a bidirectional G
 ## Panel 5: Not finished yet (2:40 – 3:10)
 [Point to the three tags]
 
-I want to be clear about what's finished. Fusing the waveform with age and sex has results: plus 0.005 for structural disease, plus 0.011 for valvular. Confident learning, augmentation, a conditional GAN and the ECG-as-image CNN are built, but their full runs aren't finished, so I show no numbers. Three-way fusion with images is not implemented. It's our next step.
+I want to be clear about what's finished. Fusing the waveform with age and sex has results: plus 0.005 for structural disease, plus 0.011 for valvular. Confident learning, augmentation and a conditional GAN are built, and so is an image pipeline: ECGs rendered with the ecg_plot library and fed to a fine-tuned pretrained ResNet-18. All of these are built, but their full runs aren't finished, so I show no numbers. Three-way fusion with images is not implemented. It's our next step.
 
 ## Hand-off (3:10 – 3:30)
 [Point to panels 6 to 8]

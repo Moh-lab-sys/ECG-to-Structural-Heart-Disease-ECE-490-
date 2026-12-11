@@ -104,7 +104,7 @@ text(IX,y+3.35,IW,0.7,[[R('Autoencoder pre-training did not help (0.71 validatio
 # ---- 5: pending ----
 y=ys[4]; card(5,'Not finished yet',X,y,W,H[4])
 items=[('RESULT',BLUE,'Fusing waveform with age and sex: +0.005 AUROC (SHD), +0.011 (valvular).'),
-       ('BUILT, RUN PENDING',GOLD,'Confident learning, data augmentation, conditional GAN, ECG-as-image CNN.'),
+       ('BUILT, RUN PENDING',GOLD,'Confident learning, augmentation, conditional GAN; ECG images (ecg_plot library) with a fine-tuned pretrained ResNet-18.'),
        ('NOT IMPLEMENTED',GREY,'Three-way fusion of waveform, tabular data and image.')]
 for i,(tag,col,txt) in enumerate(items):
     yy=y+1.45+i*0.72
