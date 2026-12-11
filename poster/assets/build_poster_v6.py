@@ -51,7 +51,7 @@ def card(n,title,x,y,w,h):
 
 X=0.9; W=22.2; IX=X+0.4; IW=W-0.8
 Y=4.3; G=0.5
-H=[4.4,4.2,9.5,4.3,3.7]   # sums to 26.1 -> ends at 32.4
+H=[3.8,3.7,9.5,3.8,5.3]   # sums to 26.1 -> ends at 32.4
 ys=[Y]
 for h in H[:-1]: ys.append(ys[-1]+h+G)
 
@@ -60,14 +60,14 @@ y=ys[0]; card(1,'The question and the data',X,y,W,H[0])
 text(IX,y+1.45,IW,1.5,[[R('An echocardiogram confirms structural heart disease but is costly; an ECG is nearly free. Can the ECG decide who gets an echo first? A triage step, not a diagnosis.',27)]],'t','text 1')
 for i,(t,c) in enumerate([('SHD',RED),('Reduced EF',BLUE),('Valvular',BLUE),('LVH',BLUE)]):
     cw=4.9; gx=(IW-4*cw)/3; xx=IX+i*(cw+gx)
-    rbox(xx,y+3.1,cw,0.85,PINK if c==RED else CARD,RED if c==RED else LINE,'chip',0.25)
-    text(xx,y+3.1,cw,0.85,[{'align':'c','runs':[R(t,21,True,RED if c==RED else INK)]}],'m','chip label')
+    rbox(xx,y+2.75,cw,0.8,PINK if c==RED else CARD,RED if c==RED else LINE,'chip',0.25)
+    text(xx,y+2.75,cw,0.8,[{'align':'c','runs':[R(t,21,True,RED if c==RED else INK)]}],'m','chip label')
 
 # ---- 2: Jump 1 ----
 y=ys[1]; card(2,'Jump 1: measurements alone',X,y,W,H[1])
 text(IX,y+1.4,6.0,1.4,[[R('0.764',80,True,RED)]],'m','stat jump1')
 text(IX+6.2,y+1.4,IW-6.2,1.7,[[R('XGBoost on age, sex and ECG-machine measurements (SHD AUROC). SVM reaches 0.742. Set to catch 90% of patients, XGBoost is right only 61% of the time it flags one.',26)]],'t','text jump1')
-text(IX,y+3.15,IW,0.9,[[R('Our own random split of the table, not the official test split.',20,False,MUTE,True)]],'t','note jump1')
+text(IX,y+2.85,IW,0.6,[[R('Our own random split of the table, not the official test split.',20,False,MUTE,True)]],'t','note jump1')
 
 # ---- 3: Jump 2 (CNNs) ----
 y=ys[2]; card(3,'Jump 2: CNNs read the raw waveform',X,y,W,H[2])
@@ -99,17 +99,34 @@ text(IX,ty+hh+4*rh+0.07,IW,0.75,[[R('The 2D CNN with balanced loss over-flags: i
 y=ys[3]; card(4,'Jump 3: other architectures',X,y,W,H[3])
 text(IX,y+1.4,5.6,1.4,[[R('0.830',80,True,RED)]],'m','stat jump3')
 text(IX+6.2,y+1.35,IW-6.2,2.0,[[R('An RNN (convolution + bidirectional GRU), SHD AUROC. It lands within 0.01 to 0.02 of the ResNet on all four labels, so the gain comes from reading the waveform, not from one model.',26)]],'t','text jump3')
-text(IX,y+3.35,IW,0.7,[[R('Autoencoder pre-training did not help (0.71 validation AUROC).',20,False,MUTE,True)]],'t','note jump3')
+text(IX,y+2.95,IW,0.6,[[R('Autoencoder pre-training did not help (0.71 validation AUROC).',20,False,MUTE,True)]],'t','note jump3')
 
-# ---- 5: pending ----
-y=ys[4]; card(5,'Not finished yet',X,y,W,H[4])
-items=[('RESULT',BLUE,'Fusing waveform with age and sex: +0.005 AUROC (SHD), +0.011 (valvular).'),
-       ('BUILT, RUN PENDING',GOLD,'Confident learning, augmentation, conditional GAN; ECG images (ecg_plot library) with a fine-tuned pretrained ResNet-18.'),
-       ('NOT IMPLEMENTED',GREY,'Three-way fusion of waveform, tabular data and image.')]
-for i,(tag,col,txt) in enumerate(items):
-    yy=y+1.45+i*0.72
-    b=rbox(IX,yy+0.03,4.6,0.55,col,None,'tag',0.5)
-    text(IX,yy+0.03,4.6,0.55,[{'align':'c','runs':[R(tag,15,True,'FFFFFF')]}],'m','tag label')
-    text(IX+4.9,yy,IW-4.9,0.62,[[R(txt,22)]],'m','tag text')
+# ---- 5: beyond the baselines ----
+y=ys[4]; card(5,'Beyond the baselines: what else we tried',X,y,W,H[4])
+tiles=[('Fusion','waveform + age and sex','up',BLUE,'Small gain','+0.005 AUROC (SHD), +0.011 (valvular)'),
+       ('Data augmentation','','up',BLUE,'Slight improvement','It worked: augmented training helped a little'),
+       ('Confident learning','label-noise cleaning','flat',GREY,'No improvement','Dropping flagged labels did not help'),
+       ('Built, run pending','GAN, ecg_plot images, pretrained ResNet-18','wait',GOLD,'No results yet','Conditional GAN; ECG images (ecg_plot) into a fine-tuned pretrained ResNet-18')]
+gap=0.3; tw=(IW-3*gap)/4; ty=y+1.45; th=2.8
+for i,(nm,sub,kind,col,verdict,detail) in enumerate(tiles):
+    tx=IX+i*(tw+gap)
+    rbox(tx,ty,tw,th,CARD,LINE,'tile',0.06,lw=12700)
+    rbox(tx,ty,0.14,th,col,None,'tile accent',0.5)
+    gx=tx+0.4; gy=ty+0.3
+    if kind=='up':
+        a=sp.add_shape(MSO_SHAPE.UP_ARROW,I(gx),I(gy),I(0.8),I(0.95)); a.name='glyph up'
+    elif kind=='flat':
+        a=sp.add_shape(MSO_SHAPE.RECTANGLE,I(gx-0.05),I(gy+0.38),I(0.9),I(0.2)); a.name='glyph flat'
+    else:
+        a=sp.add_shape(MSO_SHAPE.OVAL,I(gx),I(gy+0.05),I(0.85),I(0.85)); a.name='glyph wait'
+    a.fill.solid(); a.fill.fore_color.rgb=rgb(col); a.line.fill.background(); a.shadow.inherit=False
+    if kind=='wait':
+        text(gx,gy+0.05,0.85,0.85,[{'align':'c','runs':[R('...',24,True,'FFFFFF')]}],'m','glyph dots')
+    text(tx+1.45,ty+0.25,tw-1.6,1.0,[[R(nm,21,True,INK)]]+([[R(sub,16,False,MUTE)]] if sub else []),'m','tile name')
+    text(tx+0.4,ty+1.35,tw-0.6,0.55,[[R(verdict,25,True,col if col!=GREY else MUTE)]],'m','tile verdict')
+    text(tx+0.4,ty+1.9,tw-0.6,0.9,[[R(detail,18,False,BODY)]],'t','tile detail')
+by=ty+th+0.2
+rbox(IX,by,IW,0.7,'FFFFFF',GREY,'not impl',0.3,dash=True,lw=15875)
+text(IX+0.3,by,IW-0.6,0.7,[[R('NOT IMPLEMENTED  ',17,True,MUTE),R('Three-way fusion of waveform, tabular data and image.',21,False,BODY)]],'m','not impl text')
 
 prs.save(OUT); print('saved')

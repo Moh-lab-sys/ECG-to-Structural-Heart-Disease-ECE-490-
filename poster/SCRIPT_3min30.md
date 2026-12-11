@@ -30,10 +30,10 @@ Now the 2D CNN. With a tuned threshold it behaves like the 1D CNN. With the bala
 
 Jump three: is it the architecture? An RNN, a convolution plus a bidirectional GRU, reaches 0.830. Hayam's ResNet gets 0.844. Different architectures land within 0.02 of each other, so the gain comes from the waveform. Autoencoder pre-training didn't help.
 
-## Panel 5: Not finished yet (2:40 – 3:10)
-[Point to the three tags]
+## Panel 5: Beyond the baselines (2:40 – 3:10)
+[Point left to right across the four tiles]
 
-I want to be clear about what's finished. Fusing the waveform with age and sex has results: plus 0.005 for structural disease, plus 0.011 for valvular. Confident learning, augmentation and a conditional GAN are built, and so is an image pipeline: ECGs rendered with the ecg_plot library and fed to a fine-tuned pretrained ResNet-18. All of these are built, but their full runs aren't finished, so I show no numbers. Three-way fusion with images is not implemented. It's our next step.
+Beyond the baselines, we tried four more ideas. Fusing the waveform with age and sex gave a small gain: plus 0.005 for structural disease, plus 0.011 for valvular. Data augmentation gave a slight improvement, so that one worked. Confident learning, where we drop labels that look wrong, gave no improvement. The last tile is built but still pending: a conditional GAN, and ECG images rendered with the ecg_plot library into a fine-tuned pretrained ResNet-18. I show no results for those. Three-way fusion with images is not implemented. It's our next step.
 
 ## Hand-off (3:10 – 3:30)
 [Point to panels 6 to 8]
@@ -49,3 +49,4 @@ Hayam will take it from here: the final ResNet reaches 0.844 against 0.820 for t
 - **Is it really overfitting?** The numbers show over-flagging, not overfitting. The 2D balanced model predicts positive for 88 percent of valvular and 68 percent of LVH test patients, and precision collapses. I have not plotted train against validation curves, so say "over-flags" unless you have checked them.
 - **Why is jump 1 on a different split?** XGBoost and SVM use my own random 60/20/20 split of the table. The waveform models use the official test split.
 - **Is the +0.07 fair?** It compares measurements on my split (0.764) with the waveform CNN on the official split (0.835). The direction is clear, but the exact gap would be cleaner with both on one split.
+- **Augmentation and confident learning verdicts:** the poster says augmentation gave a slight improvement and confident learning none. These come from your recollection of the runs; the repo notebooks have no saved outputs and the report still lists them as pending. Check the numbers before presenting, and have them ready if asked.
