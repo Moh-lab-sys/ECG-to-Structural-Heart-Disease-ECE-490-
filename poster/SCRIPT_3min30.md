@@ -1,56 +1,51 @@
-# Poster script: Mohammad, 3 min 30 s
+# Poster script: Mohammad, 3 min 30 s (poster v6)
 
-About 510 spoken words at a relaxed 150 words per minute. Times are targets; the cues in [brackets] say where to point on poster v5.
+About 500 spoken words at a relaxed 150 words per minute. Panel numbers match the poster. Cues in [brackets] say where to point.
 
 ---
 
-## 1. The problem (0:00 – 0:25)
-[Point to the title and the "problem" card]
+## Panel 1: The question and the data (0:00 – 0:25)
+[Point to the title, then panel 1]
 
-Hi, I'm Mohammad. Structural heart disease is confirmed with an echocardiogram, which is costly. An ECG is nearly free. So can a ten-second ECG help decide who gets an echo first? Not to diagnose, just to triage. We used 82,543 ECGs from EchoNext and predicted four things: any structural heart disease, reduced ejection fraction, valve disease, and LVH.
+Hi, I'm Mohammad. Structural heart disease is confirmed with an echocardiogram, which is costly. An ECG is nearly free. So can a ten-second ECG help decide who gets an echo first? Not to diagnose, just to triage. We predict four things: any structural heart disease, reduced ejection fraction, valve disease, and LVH. My part is the three jumps that got us to the final model.
 
-## 2. Training choices: balanced loss and tuned thresholds (0:25 – 1:00)
-[Point to the 2×2 grid, then the three bar groups]
+## Panel 2: Jump 1, measurements alone (0:25 – 0:55)
+[Point to 0.764]
 
-Two training choices first. Plain loss against a balanced loss that punishes missed cases more. For any structural disease, where about 43 percent of patients are positive, I kept the threshold at 0.5, and the balanced loss changed almost nothing: 0.835 against 0.832 AUROC. The other three diseases are rarer, and there 0.5 is a bad cutoff. Plain loss caught only 38 percent of valve cases and 46 percent of LVH. So I tuned the threshold on validation data, which lifted recall to 69 and 72 percent. Balanced loss pushed it higher, to 85 and 78 percent, but precision dropped. Balanced loss with a tuned threshold, cell D, hasn't finished running.
+Jump one: measurements only, meaning age, sex and the numbers the ECG machine prints. XGBoost reaches 0.764 AUROC for structural disease, SVM 0.742. And when set to catch 90 percent of patients, XGBoost is right only 61 percent of the time. Measurements stall around 0.76. This one used my own random split, which is noted on the panel.
 
-## 3. Jump 1: measurements stall (1:00 – 1:25)
-[Point to the grey bars]
+## Panel 3: Jump 2, CNNs read the raw waveform (0:55 – 2:15)
+[Point to the three numbers, then the table, then the red row]
 
-Now the three jumps. Jump one: measurements only, meaning age, sex and the machine's numbers. XGBoost reached 0.764 AUROC and SVM 0.742. And at 90 percent recall, XGBoost was right only 61 percent of the time. So measurements stall around 0.76.
+Jump two: let a network read the raw waveform. A 1D CNN reaches 0.835 and a 2D CNN 0.826, about plus 0.07 over measurements, the biggest jump.
 
-## 4. Jump 2: read the raw waveform (1:25 – 1:50)
-[Point to the first two blue bars and the "+0.07"]
+Here I compared a plain loss with a balanced loss that punishes missed cases more, for both CNNs. For structural disease, which is common, I kept the threshold at 0.5, and balanced loss changed nothing: 0.832 against 0.835.
 
-Jump two: let a network read the raw waveform. A 1D CNN with separate filters per lead reached 0.835, a 2D CNN 0.826. That is about plus 0.07 over measurements, the biggest jump in the project.
+The other three diseases are rarer, so for them the threshold is tuned on validation data. The table shows recall and precision. Look at the 1D CNN: with a tuned threshold, valve recall is 69 percent. The balanced loss raises recall further, to 85, but precision falls to 27.
 
-## 5. Jump 3: is it the architecture? (1:50 – 2:10)
-[Point to the RNN bar, then the dot chart]
+Now the 2D CNN. With a tuned threshold it behaves like the 1D CNN. With the balanced loss, it breaks. Valvular recall is 98 percent, but precision is 17 percent. It sends 88 percent of patients to echo. The balanced loss over-flags in the 2D CNN, so the plain loss with a tuned threshold is the better choice there.
 
-Jump three: an RNN reached 0.830, and Hayam's ResNet 0.844. Different architectures land within 0.02 of each other, so the gain comes from the waveform, and it holds on all four labels.
+## Panel 4: Jump 3, other architectures (2:15 – 2:40)
+[Point to 0.830]
 
-## 6. Beyond the baselines (2:10 – 2:55)
-[Point to the five tiles, left to right]
+Jump three: is it the architecture? An RNN, a convolution plus a bidirectional GRU, reaches 0.830. Hayam's ResNet gets 0.844. Different architectures land within 0.02 of each other, so the gain comes from the waveform. Autoencoder pre-training didn't help.
 
-Then what we tried beyond the baselines, and I'll be clear about what's finished. Confident learning, data augmentation and a conditional GAN are all built, but their full runs aren't finished, so I'm not showing numbers. Fusion is different: adding age and sex to the waveform gives a small but significant gain, plus 0.005 for structural disease and plus 0.011 for valvular, and late fusion matched it. Three-way fusion, adding ECG images, is not implemented. It's our next step.
+## Panel 5: Not finished yet (2:40 – 3:10)
+[Point to the three tags]
 
-## 7. Results and limitations (2:55 – 3:15)
-[Point to the result cards, then "Limitations"]
+I want to be clear about what's finished. Fusing the waveform with age and sex has results: plus 0.005 for structural disease, plus 0.011 for valvular. Confident learning, augmentation, a conditional GAN and the ECG-as-image CNN are built, but their full runs aren't finished, so I show no numbers. Three-way fusion with images is not implemented. It's our next step.
 
-Hayam's final model reaches 0.844 against 0.820 for the published EchoNext-Mini, and would avoid 94 to 269 echoes per 1,000 people. But a two percent targeted change fools it, and we only tested on EchoNext, so each clinic must set its own threshold.
+## Hand-off (3:10 – 3:30)
+[Point to panels 6 to 8]
 
-## 8. Take-home (3:15 – 3:30)
-[Point to the dark band and the QR code]
-
-To sum up: reading the waveform beats measurements, tuned thresholds matter for rarer diseases, and it works as a filter before an echo. Scan the QR code for the code and report. Thank you, happy to take questions.
+Hayam will take it from here: the final ResNet reaches 0.844 against 0.820 for the published model, and avoids 94 to 269 echoes per 1,000 people. Thank you, happy to take questions.
 
 ---
 
 ## If someone asks
 
-- **Where do the training-choices numbers come from?** The 0.835 and 0.832 AUROCs come from the per-lead 1D CNN sweep, and the balanced loss picked a weight of 1.0, so it was nearly identical to plain loss. The recall bars come from a separate 1D CNN run on the official test split: plain loss at 0.5, plain loss with a threshold tuned on validation, and a balanced (false-negative-weighted plus focal) loss at 0.5.
-- **How was the threshold tuned?** On the validation set, per label (Youden's J), then applied once to the test set.
-- **Does the 2D CNN show the same thing?** Yes, more strongly: valve recall is 8 percent at 0.5 and 69 percent with a tuned threshold.
-- **Why is jump 1 on a different split?** My XGBoost and SVM numbers use my own random 60/20/20 split of the table. The waveform models use the official test split. It is footnoted on the poster.
-- **Where are the GAN, confident learning and augmentation results?** All three are implemented. The full GPU runs did not finish, so there are no numbers rather than guessed ones.
+- **Where do the table numbers come from?** The recall and precision figures come from one set of runs of a 4-block 1D CNN and a 2D CNN on the official test split of 5,442 patients. Plain loss uses a threshold tuned on validation data (Youden's J). Balanced loss means a false-negative-weighted focal loss, evaluated at 0.5.
+- **Is balanced loss with a tuned threshold in the table?** No. That combination is still pending, so the balanced rows are at 0.5 and labelled that way. The 0.835 and 0.826 AUROCs and the 0.832 SHD result come from a separate per-lead CNN sweep, where the balanced loss picked a weight of 1.0.
+- **Is it really overfitting?** The numbers show over-flagging, not overfitting. The 2D balanced model predicts positive for 88 percent of valvular and 68 percent of LVH test patients, and precision collapses. I have not plotted train against validation curves, so say "over-flags" unless you have checked them.
+- **Why is jump 1 on a different split?** XGBoost and SVM use my own random 60/20/20 split of the table. The waveform models use the official test split.
 - **Is the +0.07 fair?** It compares measurements on my split (0.764) with the waveform CNN on the official split (0.835). The direction is clear, but the exact gap would be cleaner with both on one split.
